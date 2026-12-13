@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import {Game} from '../src/game.mjs';
 import {Generator,CONFIG,timing,points,parseAnswer,signature,format,value} from '../src/math.mjs';
 import {addRun,BLANK,bucket,challengeURL,compare,difference,load,persist,readChallenge,sharedText} from '../src/records.mjs';
-function fixture(mode='advanced',startLevel=1,config={...CONFIG,introSeconds:[]}){
+function fixture(mode='advanced',startLevel=1,config={...CONFIG,introSeconds:[],paceOffset:0}){
  let now=0;let i=0;
  const generator={issue:L=>({answer:1n,prompt:'1',category:'test',id:++i,level:L,steps:['1']})};
  let game=new Game({seed:23,mode,clock:()=>now,startLevel,generator,config});game.start();
  const at=t=>{now=t;game.tick(now);};const guess=x=>game.input(x,now);return {game,at,guess};
 }
 test('timing, rounding, input normalization and exact scores',()=>{
- assert.equal(timing(1).count,5);assert.equal(timing(2).count,6);
- assert.equal(timing(1).ms,12000);assert.equal(timing(2).ms,10000);assert.equal(timing(3).ms,9000);assert.equal(timing(56).ms,2000);assert.equal(timing(1000).ms,2000);assert.equal(timing(1000,{...CONFIG,minSeconds:3}).ms,3000);
+ assert.equal(timing(1).count,4);assert.equal(timing(2).count,4);
+ assert.equal(timing(1).ms,16000);assert.equal(timing(2).ms,15000);assert.equal(timing(3).ms,14000);assert.equal(timing(60).ms,2000);assert.equal(timing(1000).ms,2000);assert.equal(timing(1000,{...CONFIG,minSeconds:3}).ms,3000);
  assert.deepEqual([1,2,3,4,5,10,15,20,30].map(x=>points(x)),[100n,140n,196n,274n,384n,2066n,11112n,59763n,1728674n]);
  assert.ok(points(1000)>10n**100n);assert.equal(parseAnswer(' −１２ '),-12n);assert.equal(parseAnswer('-'),null);
 });
@@ -33,7 +33,7 @@ test('2,212, 17 correct in 19, replays can compare identical seed',()=>{
  const url=challengeURL(r,'https://chilu-da.github.io/math-shuttle-run/');const c=readChallenge(url);
  assert.equal(c.seed,23);assert.equal(c.score,'2212');assert.deepEqual(difference(r,c),{score:'0',level:0,correct:0});
  assert.match(sharedText(r),/2,212/);assert.match(sharedText(r),/89.5%/);
- assert.ok(readChallenge(url.replace('&g=2','&g=9')).error);assert.ok(readChallenge(url+'&p=2').error);
+ assert.ok(readChallenge(url.replace('&g=3','&g=9')).error);assert.ok(readChallenge(url+'&p=2').error);
  assert.equal(challengeURL(r,''),null);
  const storage={setItem(_,v){this.v=v;},getItem(){return this.v;}};assert.equal(persist(storage,db),true);
  assert.equal(load(storage).badges[bucket(r)].score.score,'2212');
@@ -46,7 +46,7 @@ test('time jumps do not grant extra time; late input cannot hit next question',(
  t.at(5000000);assert.equal(t.game.state,'gameOver');assert.equal(t.game.result().score,'0');assert.deepEqual(t.game.rows.map(x=>x.outcome),['timeout','timeout']);
 });
 test('continues past level 24 and 100; abort is not a clear or a score',()=>{
- for(const L of [24,100,1000]){const t=fixture('normal',L);t.at(3000);for(let i=0;i<timing(L).count;i++){assert.equal(t.guess('1'),'correct');t.at(t.game.deadline);}assert.equal(t.game.level,L+1);t.game.stop();assert.equal(t.game.state,'aborted');}
+ for(const L of [24,100,1000]){const t=fixture('normal',L);t.at(3000);for(let i=0;i<timing(L,t.game.config).count;i++){assert.equal(t.guess('1'),'correct');t.at(t.game.deadline);}assert.equal(t.game.level,L+1);t.game.stop();assert.equal(t.game.state,'aborted');}
 });
 test('explicit generation failure is not a completed game',()=>{
  const g=new Game({seed:0,mode:'advanced',generator:{issue:()=>null}});
@@ -55,15 +55,25 @@ test('explicit generation failure is not a completed game',()=>{
 test('seeded generation, representative progression and canonical math',()=>{
  const run=()=>{const g=new Generator(234,'advanced',()=>0);return [1,1,1,2,2,3,5,10,20,30,50,100].map(l=>g.issue(l));};
  const a=run(), b=run();assert.deepEqual(a,b);assert.ok(a.every(Boolean));assert.equal(new Set(a.map(q=>q.sig)).size,a.length);
- for(const q of a){assert.equal(value(q.expr),q.answer);assert.equal(format(q.expr),q.prompt);assert.equal(signature(q.expr),q.sig);if(q.level>3)assert.ok(Math.abs(q.ratio-1)<=.12);assert.doesNotMatch(q.prompt,/絶対値|\|/);}
- for(let i=1;i<a.length;i++){assert.notEqual(a[i].category,a[i-1].category);assert.notEqual(a[i].form,a[i-1].form);}
+ for(const q of a){assert.equal(value(q.expr),q.answer);assert.equal(format(q.expr),q.prompt);assert.equal(signature(q.expr),q.sig);if(q.level>CONFIG.introLevels)assert.ok(Math.abs(q.ratio-1)<=.12);assert.doesNotMatch(q.prompt,/絶対値|\|/);}
+ for(let i=1;i<a.length;i++)if(a[i].level>CONFIG.introLevels){assert.notEqual(a[i].category,a[i-1].category);assert.notEqual(a[i].form,a[i-1].form);}
  let x={op:'n',v:3n},y={op:'n',v:4n};assert.equal(signature({op:'+',xs:[x,y]}),signature({op:'+',xs:[y,x]}));
 });
 
-test('first level is genuinely simple for both modes and always starts within 12 seconds',()=>{
+test('both modes start at 1 + 1 and introduce topics progressively',()=>{
  for(let seed=0;seed<50;seed++)for(const m of ['normal','advanced']){
-  const g=new Generator(seed,m,()=>0),qs=Array.from({length:timing(1).count},()=>g.issue(1));
-  assert.equal(new Set(qs.map(q=>q.sig)).size,5);
-  for(const q of qs){if(m==='normal'){assert.match(q.prompt,/^\d [ +−] \d$/);assert.ok(q.answer>=1n&&q.answer<=10n);}else {assert.ok(['sqrt','²','linear'].includes(q.form));assert.doesNotMatch(q.prompt,/x \+/);}}
+  const g=new Generator(seed,m,()=>0);
+  for(let l=1;l<=CONFIG.introLevels;l++){
+   const qs=Array.from({length:timing(l).count},()=>g.issue(l));
+   assert.equal(new Set(qs.map(q=>q.sig)).size,qs.length);
+   if(l===1)assert.equal(qs[0].prompt,'1 + 1');
+   for(const q of qs){
+    if(l===1){assert.match(q.prompt,/^\d \+ \d$/);assert.ok(q.answer>=2n&&q.answer<=9n);}
+    if(l<=4)assert.match(q.prompt,/^[0-9]+ [+−] [0-9]+$/);
+    if(l<=5)assert.doesNotMatch(q.prompt,/√|x|²|%/);
+   }
+   if(l>1)assert.ok(timing(l).ms<timing(l-1).ms);
+  }
  }
+ assert.ok(timing(11).ms<timing(10).ms);
 });

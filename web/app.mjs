@@ -1,6 +1,6 @@
 import {Game} from '../src/game.mjs';
 import {timing,VERSION,CONFIG} from '../src/math.mjs';
-import {load,persist,addRun,bucket,compare,exact,percent,secs,modeLabel,sharedText,challengeURL,readChallenge,difference} from '../src/records.mjs';
+import {load,persist,addRun,bucket,compare,exact,percent,secs,modeLabel,sharedText,readChallenge,difference} from '../src/records.mjs';
 const app=document.querySelector('#app');
 const base=location.protocol==='https:'&&location.hostname==='chilu-da.github.io'?new URL('./',location.href).href.split(/[?#]/)[0]:'';
 const seedQuery=location.hostname==='localhost'||location.hostname==='127.0.0.1'?new URL(location.href).searchParams:null;
@@ -8,7 +8,7 @@ const challenge=readChallenge(location.href);
 let storage;try{storage=localStorage;}catch{}
 let data=load(storage),game=null,loop=0,rendered=null,knownRow=null,audio,playedAt,mode=challenge?.mode||'normal',countBeep=0;
 const categories={add:'足し算',subtract:'引き算',multiply:'掛け算',divide:'割り算',mixed:'四則混合',square:'累乗',root:'平方根',cubeRoot:'立方根',linear:'一次方程式',rootsSum:'二次方程式',system:'連立方程式',gcd:'最大公約数',lcm:'最小公倍数',percent:'百分率',fraction:'分数',decimal:'小数',sequence:'等差数列',sumseq:'等差数列の和',geom:'等比数列',remainder:'余り'};
-const label=k=>categories[k]??({'compound+':'加算の複合計算','compound−':'減算の複合計算','compound×':'乗算の複合計算','compound÷':'除算の複合計算','compound²':'平方の複合計算','compound³':'立方の複合計算'})[k]??k;
+const label=k=>categories[k]??({'compound+':'加算の複合計算','compound−':'減算の複合計算','compound×':'乗算の複合計算','compound÷':'除算の複合計算','compound²':'平方の複合計算','compound³':'立方の複合計算','compound-pair+':'積の和','compound-pair−':'積の差','compound-pair×':'括弧を含む乗算'})[k]??k;
 function e(tag,text,parent=app,props={}){
   const x=document.createElement(tag);
   for(const [k,v] of Object.entries(props)){if(k.startsWith('aria-'))x.setAttribute(k,v);else x[k]=v;}
@@ -50,7 +50,7 @@ function home(){
  const meters=e('div',null,hero,{className:'hero-track','aria-hidden':'true'});
  for(const x of ['01','02','03'])e('span',x,meters);
  const rules=e('ul',null,v,{className:'rule-strip grid grid-cols-3'});
- for(const [n,t] of [['12秒','最初の制限時間'],['2問','連続ミスで終了'],['∞','クリアなし']]){
+ for(const [n,t] of [[CONFIG.introSeconds[0]+'秒','最初の制限時間'],['2問','連続ミスで終了'],['∞','クリアなし']]){
    const item=e('li',null,rules);e('strong',n,item);e('span',t,item);
  }
  const setup=e('section',null,v,{className:'setup panel'});
@@ -60,7 +60,7 @@ function home(){
  const cards=e('div',null,group,{className:'modes grid gap-2 sm:grid-cols-2'});
  let bestLine;
  const sync=()=>{let b=best(mode);bestLine.textContent='自己ベスト '+(b==null?'—':exact(b)+'点');};
- for(const [key,tag,detail] of [['normal','01','1桁の足し算・引き算から'],['advanced','02','平方根やかんたんな方程式から']]){
+ for(const [key,tag,detail] of [['normal','01','足し算から。少しずつ四則計算へ'],['advanced','02','足し算から。慣れたら平方根や方程式へ']]){
    const l=e('label',null,cards,{className:'mode-card'});
    e('input',null,l,{type:'radio',name:'mode',value:key,checked:mode===key,disabled:!!challenge?.mode}).addEventListener('change',()=>{mode=key;sync();});
    const a=e('span',null,l);e('strong',modeLabel(key),a);e('small',detail,a);
@@ -176,30 +176,12 @@ async function copy(text,notice){
  try{await navigator.clipboard.writeText(text);notice.textContent='コピーしました。';}
  catch{notice.textContent='自動コピーできません。下の文章を選んでコピーしてください。';e('pre',text,notice);}
 }
-async function image(r,size){
- await document.fonts.ready;const [w,h]=({square:[1080,1080],wide:[1280,720],story:[1080,1920]})[size];
- const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
- g.fillStyle='#122b25';g.fillRect(0,0,w,h);g.fillStyle='#f0faf3';g.textBaseline='middle';
- let lines=[['計算シャトルラン',42],['SCORE',30],[exact(r.score),84],['Lv. '+r.level+'　正解 '+r.correct+'/'+r.issued+'問',34],[modeLabel(r.mode)+'　正答率 '+percent(r.accuracy),30],[new Date(r.date).toLocaleString('ja-JP'),24],r.newBest?['自己ベスト更新',25]:null,base?[base,22]:null].filter(Boolean);
- let lineHeight=Math.min(99,(h-130)/lines.length),top=(h-(lines.length-1)*lineHeight)/2;
- lines.forEach(([str,size],i)=>{g.font=size+'px sans-serif';g.fillText(str,56,top+i*lineHeight,w-112);});
- return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('canvas')),'image/png'));
-}
 function share(r,parent){
- const url=challengeURL(r,base), txt=sharedText(r,base);
+ const txt=sharedText(r);
  const main=nav(parent);main.classList.add('share-primary');
  const notice=e('div',null,parent,{'aria-live':'polite',className:'share-notice'});
  button('結果を共有',async()=>{if(!navigator.share)return copy(txt,notice);try{await navigator.share({title:'計算シャトルラン',text:txt});}catch(err){if(err.name!=='AbortError')await copy(txt,notice);}},main,'btn btn--primary');
  if(base){const x=new URL('https://x.com/intent/tweet');x.searchParams.set('text',txt);e('a','Xにポスト',main,{className:'btn',href:x.href,target:'_blank',rel:'noopener noreferrer'});}
- const d=e('details',null,parent,{className:'fold'});e('summary','画像・リンクなど',d);
- const c=nav(d);
- button('結果をコピー',()=>copy(txt,notice),c);
- if(base){button('アプリURLをコピー',()=>copy(base,notice),c);const line='https://line.me/R/share?text='+encodeURIComponent(txt);e('a','LINEで共有',c,{href:line,target:'_blank',rel:'noopener noreferrer'});}
- if(url)button('チャレンジURLをコピー',()=>copy('この記録を超えられる？\n'+txt.replace(base,url),notice),c);
- const sizes=e('select',null,c,{'aria-label':'共有画像の比率'});
- for(const [key,label] of [['square','正方形 1:1'],['wide','横長 16:9'],['story','縦長 9:16']])e('option',label,sizes,{value:key});
- const save=async()=>{try{const blob=await image(r,sizes.value);const object=URL.createObjectURL(blob),a=document.createElement('a');a.href=object;a.download='math-shuttle-run.png';a.click();setTimeout(()=>URL.revokeObjectURL(object),10000);}catch{notice.textContent='画像を作れませんでした。';}};
- button('結果画像を保存',save,c);
- if(navigator.canShare&&navigator.share)button('結果画像を共有',async()=>{try{const file=new File([await image(r,sizes.value)],'math-shuttle-run.png',{type:'image/png'});if(navigator.canShare({files:[file]}))await navigator.share({files:[file],title:'計算シャトルラン'});else await save();}catch(err){if(err.name!=='AbortError')await save();}},c);
+
 }
 home();

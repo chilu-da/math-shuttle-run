@@ -1,10 +1,10 @@
-export const CONFIG = Object.freeze({minSeconds:2, countdownMs:3000, levelDurationSeconds:60, intervalNumerator:72, initialSpeed:8.5, speedStep:0.5, misses:2, numerator:7n, denominator:5n, maxPrompt:196, maxDigits:48, maxNodes:39, tolerance:.12, attempts:1024, maxIssueMs:90, introSeconds:[12,10,9]});
-export const VERSION = Object.freeze({rules:2, generator:2, score:1});
+export const CONFIG = Object.freeze({minSeconds:2, countdownMs:3000, levelDurationSeconds:60, intervalNumerator:72, initialSpeed:8.5, speedStep:0.5, misses:2, numerator:7n, denominator:5n, maxPrompt:196, maxDigits:48, maxNodes:39, tolerance:.12, attempts:1024, maxIssueMs:90, introSeconds:[16,15,14,13,12,11,10,9,8,7], introLevels:22, paceOffset:4, difficultyOffset:17});
+export const VERSION = Object.freeze({rules:3, generator:3, score:1});
 const logBase = Math.log(1.4);
 export function timing(level, config=CONFIG){
   if(!Number.isSafeInteger(level)||level<1)throw new RangeError('Invalid level');
   if(!Number.isFinite(config.minSeconds)||config.minSeconds<=0)throw new RangeError('Invalid minimum');
-  const seconds=Math.max(config.minSeconds,(config.introSeconds||[])[level-1]??config.intervalNumerator/(config.initialSpeed+config.speedStep*(level-1)));
+  const seconds=Math.max(config.minSeconds,(config.introSeconds||[])[level-1]??config.intervalNumerator/(config.initialSpeed+config.speedStep*(Math.max(1,level-(config.paceOffset||0))-1)));
   return {ms:seconds*1000, count:Math.max(1,Math.round(config.levelDurationSeconds/seconds))};
 }
 export function points(level){
@@ -145,63 +145,138 @@ export function work(e){
   return base+coeff;
 }
 const keyOf=q=>q.sig;
-const shapeCache=new Map();
+const shapeCache=new Map(), introPoolCache=new Map();
 export class Generator {
   constructor(seed,mode,clock=()=>performance.now()){this.pick=makeRandom(seed);this.mode=mode;this.clock=clock;this.used=new Set();this.count=new Map();this.last='';}
   intro(level){
     const r=this.pick, normal=this.mode==='normal';
-    const pickPairs=()=>{
-      const out=[];
-      if(level===1){
-        for(let a=2;a<=9;a++)for(let b=1;b<=9;b++){
-          if(a+b<=10)out.push({category:'add',expr:o('+',n(a),n(b))});
-          if(a>b)out.push({category:'subtract',expr:o('−',n(a),n(b))});
+    let options=[];
+    const put=(category,expr)=>options.push({category,expr});
+    const poolKey=(normal?'n':'a')+level;
+    if(level!==1&&introPoolCache.has(poolKey)){options=introPoolCache.get(poolKey);}
+    else if(level===1){
+      // A deliberate warm-up in both modes. The next subset opens only after
+      // all simpler questions in its preceding subset have been asked.
+      const tiers=[[[1,1]],[[1,2],[2,2]],[[2,3],[3,3],[2,4],[3,4],[4,4],[3,5],[4,5]]];
+      for(const tier of tiers){
+        options=tier.map(([a,b])=>({category:'add',expr:o('+',n(a),n(b))})).filter(x=>!this.used.has(signature(x.expr)));
+        if(options.length)break;
+      }
+    }else if(level===2){
+      for(let a=2;a<=9;a++)for(let b=1;b<=9;b++){
+        if(a+b<=10)put('add',o('+',n(a),n(b)));
+        if(a>b)put('subtract',o('−',n(a),n(b)));
+      }
+    }else if(level===4){
+      for(let a=5;a<=14;a++)for(let b=3;b<=9;b++){
+        if(a<10&&a+b>10)put('add',o('+',n(a),n(b)));
+        if(a>=10&&a-b>1&&a-b<10)put('subtract',o('−',n(a),n(b)));
+      }
+    }else if(level===3){
+      for(let a=11;a<=38;a++)for(let b=2;b<=8;b++){
+        if(a%10+b<=9)put('add',o('+',n(a),n(b)));
+        if(a%10>=b)put('subtract',o('−',n(a),n(b)));
+      }
+    }else if(level>=11){
+      // Keep 2-digit operands through the bridge: grow the number of
+      // steps first, then let the main generator increase the numeric range.
+      for(let a=11;a<=Math.min(55,20+(level-11)*6);a++)for(let b=2;b<=9;b++){
+        if(level<=13){
+          put('multiply',o('×',n(a),n(b)));
+          if(a*b<=150)put('divide',o('÷',n(a*b),n(b)));
+          put('add',o('+',n(a*2),n(b*3+15)));
         }
-      } else {
-        for(let a=11;a<=35;a++)for(let b=2;b<=9;b++){
-          if(level===3||a%10+b<=9)out.push({category:'add',expr:o('+',n(a),n(b))});
-          if(level===3||a%10>=b)out.push({category:'subtract',expr:o('−',n(a),n(b))});
+        put('mixed',o('+',o('×',n(a),n(2+b%4)),n(b+3)));
+        if(level>=12)put('mixed',o('−',o('×',n(a),n(2+b%4)),n(b+3)));
+        if(level>=13)put('multiply',o('×',n(a),n(11+b)));
+        if(level>=14)put('mixed',o('×',o('+',n(a),n(10+b)),n(2+b%4)));
+        if(level>=15){
+          put('mixed',o('+',o('×',n(a),n(11+b)),n(11+b*2)));
+          put('mixed',o('−',o('×',n(a),n(11+b)),n(12+b*2)));
         }
-        if(level===3)for(let a=2;a<=7;a++)for(let b=2;b<=7;b++){
-          out.push({category:'multiply',expr:o('×',n(a),n(b))},{category:'divide',expr:o('÷',n(a*b),n(b))});
+        if(level>=17){
+          put('mixed',o('+',o('×',n(a),n(2+b%6)),o('×',n(3+b),n(2+a%8))));
+          put('mixed',o('−',o('×',n(a),n(10+b)),o('×',n(3+b),n(2+a%8))));
+        }
+        if(level>=20){
+          put('multiply',o('×',n(a+level*2),n(10+b)));
+          put('mixed',o('×',o('−',n(a+level*2),n(10+b)),o('+',n(3+b),n(2+a%8))));
+        }
+        if(!normal){
+          put('linear',o('linear',n(b),n(10+a),n(b*(a%12+4)+10+a)));
+          if(level>=12)put('sequence',o('sequence',n(a),n(b),n(4+b)));
+          if(level>=13)put('gcd',o('gcd',n(a*b),n((a+1)*b)));
+          if(level>=14)put('decimal',o('decimal',n(a*10+b),n(10+b*10)));
+          if(level>=15)put('substitute',o('substitute',n(2+a%6),n(3+b),n(2+a%9)));
         }
       }
-      return out;
-    };
-    let options=normal?pickPairs():[];
-    if(!normal){
-      for(let a=2;a<=(level===1?9:12);a++){
-        options.push({category:'root',expr:o('sqrt',n(a))});
-        if(a<=(level===1?6:11))options.push({category:'square',expr:o('²',n(a))});
-        for(let b=2;b<=(level===1?6:9);b++){
-          options.push({category:'linear',expr:o('linear',n(a),n(0),n(a*b))});
-          if(level>=2){
-            options.push({category:'fraction',expr:o('fraction',n(1),n(a),n(a*b))});
-            options.push({category:'percent',expr:o('percent',n(10),n(a*b*10))});
-          }
-          if(level>=3){
-            options.push({category:'linear',expr:o('linear',n(a),n(b),n(a*3+b))});
-            options.push({category:'mixed',expr:o('+',o('²',n(a)),n(b))});
+    }else{
+      for(let a=2;a<=(level>=9?12:level===8?9:6);a++)for(let b=2;b<=(level>=8?9:6);b++){
+        if(normal||level<=7)put('multiply',o('×',n(a),n(b)));
+        if(level>=6)put('divide',o('÷',n(a*b),n(b)));
+        if(level>=7){
+          if(level===7){
+            put('add',o('+',n(a*10+2),n(b*10+3)));
+            if(a>b)put('subtract',o('−',n(a*10+7),n(b*10+3)));
+          }else{
+            put('add',o('+',n(a*10+b),n(b*10+9)));
+            if(a>b)put('subtract',o('−',n(a*10+2),n(b*10+8)));
           }
         }
+        if(level>=8&&normal){
+          put('multiply',o('×',n(a*10+b),n(level===8?2+b%3:2+b%5)));
+          if(level>=9)put('mixed',o('+',o('×',n(a),n(b)),n(a+2)));
+          if(level>=10)put('mixed',o('×',o('+',n(a),n(b)),n(a+2)));
+        }
+        if(!normal&&level>=6){
+          put('root',o('sqrt',n(a)));
+          put('square',o('²',n(a)));
+          if(level>=7)put('linear',o('linear',n(a),n(0),n(a*b)));
+          if(level>=8){
+            put('fraction',o('fraction',n(1),n(a),n(a*b)));
+            put('percent',o('percent',n(10),n(a*b*10)));
+          }
+          if(level>=9){
+            put('linear',o('linear',n(a),n(b),n(a*3+b)));
+            put('mixed',o('+',o('²',n(a)),n(b)));
+          }
+          if(level>=10)put('mixed',o('×',o('+',n(a),n(b)),n(a+2)));
+        }
+        if(level===5){
+          put('add',o('+',n(11+a),n(3+b)));
+          put('subtract',o('−',n(15+a),n(3+b)));
+        }
       }
+      // After the multiplication tables, retire the smallest standalone
+      // facts from the regular rotation rather than restarting the curve.
+      if(level>=7)options=options.filter(x=>!(x.category==='multiply'&&x.expr.xs.every(y=>y.v<7n)));
+      if(level>=9)options=options.filter(x=>!['root','square','divide'].includes(x.category)||work(x.expr)>=1.18);
     }
-    options=options.filter(({expr,category})=>category!==this.last&&expr.op!==this.lastForm&&!this.used.has(signature(expr)));
+    if(level!==1&&!introPoolCache.has(poolKey)){
+      const unique=new Map();
+      for(const {expr,category} of options){if(!degenerates(expr)){
+        const sig=signature(expr);if(!unique.has(sig))unique.set(sig,{expr,category,sig});
+      }}
+      options=[...unique.values()];introPoolCache.set(poolKey,options);
+    }
+    const unused=options.filter(x=>!this.used.has(x.sig??signature(x.expr)));
+    const distinct=unused.filter(({expr,category})=>category!==this.last&&expr.op!==this.lastForm);
+    options=distinct.length?distinct:unused;
     if(!options.length)return null;
     const min=Math.min(...options.map(x=>this.count.get(x.category)||0));
     const pool=options.filter(x=>(this.count.get(x.category)||0)===min);
     const {expr,category}=pool[r(0,pool.length-1)], sig=signature(expr), prompt=format(expr), answer=value(expr);
     this.used.add(sig);this.last=category;this.lastForm=expr.op;this.count.set(category,(this.count.get(category)||0)+1);
     const logTarget=Math.log(normal?.87:1.02)+(level-1)*logBase;
-    // Opening levels have explicit human-readable skill targets; keep the
-    // estimated work separate from the calibrated difficulty of later levels.
     return {id:this.used.size,sig,expr,prompt,answer,work:work(expr),ratio:null,logDifficulty:null,logTarget,category,form:expr.op,level,steps:explain(expr)};
   }
   issue(level){
-    if(level>=1&&level<=3)return this.intro(level);
-    const r=this.pick, baseTarget=this.mode==='normal'?.87:1.02, logTarget=Math.log(baseTarget)+(level-1)*logBase;
+    if(level>=1&&level<=CONFIG.introLevels)return this.intro(level);
+    const r=this.pick, baseTarget=this.mode==='normal'?.87:1.02, logTarget=Math.log(baseTarget)+(level-1-CONFIG.difficultyOffset)*logBase;
     // A bounded display and AST budget, not a terminal game level.
-    const scale=.43, targetWork=baseTarget+(level-1)*logBase/scale;
+    const scale=.43, targetWork=baseTarget+(level-1-CONFIG.difficultyOffset)*logBase/scale;
+    const cap=Math.min(48,3+Math.floor((level-23)/3));
+    const leafLimit=e=>e.op==="n"?String(e.v<0n?-e.v:e.v).length<=cap:e.xs.every(leafLimit);
     if(targetWork>CONFIG.maxNodes*(.8+.13*CONFIG.maxDigits**2))return null;
     const started=this.clock();
     const len=e=>e.op==='n'?1:1+e.xs.reduce((s,x)=>s+len(x),0);
@@ -234,7 +309,7 @@ export class Generator {
     const basic=['add','subtract','multiply','divide','mixed'];
     let types=this.mode==='normal'?basic:[...Object.keys(low),...(level>1?basic:[])];
     types=types.filter(c=>c!==this.last);
-    if(level>=3)types.push(...['compound+','compound−','compound×','compound÷','compound²','compound³'].filter(x=>x!==this.last));
+    if(level>=3)types.push(...['compound+','compound−','compound×','compound÷','compound-pair+','compound-pair−','compound-pair×',...(this.mode==='advanced'?(level>=21?['compound²','compound³']:['compound²']):[])].filter(x=>x!==this.last));
     let prev=types.map(c=>({c,key:(this.count.get(c)||0)+r(0,999)/1000})).sort((a,b)=>a.key-b.key).map(x=>x.c);
     if(!prev.length)return null;
     const arithmetic=(cat,d,steps)=>{
@@ -261,6 +336,9 @@ export class Generator {
         case 'compound÷':expr=o('÷',n(x.v*y.v),y);break;
         case 'compound²':expr=o('²',o('+',x,make(b)));break;
         case 'compound³':expr=o('³',o('−',x,make(b)));break;
+        case 'compound-pair+':expr=o('+',o('×',x,make(1)),o('×',y,make(1)));break;
+        case 'compound-pair−':expr=o('−',o('×',x,make(1)),o('×',y,make(1)));break;
+        case 'compound-pair×':expr=o('×',o('+',x,make(1)),o('+',y,make(1)));break;
       }
       for(let j=0;j<k;j++)expr=o(j%2?'−':'+',expr,o('×',make(a),make(b)));
       return expr;
@@ -284,7 +362,7 @@ export class Generator {
             if(cat==='compound³'&&b>=a)continue;
             const e=shape(cat,a,b,k,d=>n(BigInt('6'.repeat(d))));
             const dist=Math.abs(work(e)-targetWork);
-            if(dist<1&&format(e).length<=CONFIG.maxPrompt&&len(e)<=CONFIG.maxNodes)out.push({a,b,k,dist,form:e.op});
+            if(dist<1&&leafLimit(e)&&format(e).length<=CONFIG.maxPrompt&&len(e)<=CONFIG.maxNodes)out.push({a,b,k,dist,form:e.op});
           }
         }
       }
@@ -315,7 +393,7 @@ export class Generator {
       }
       if(!raw)continue;
       let expr=raw.expr||raw;
-      if(len(expr)>CONFIG.maxNodes||degenerates(expr))continue;
+      if(len(expr)>CONFIG.maxNodes||!leafLimit(expr)||degenerates(expr))continue;
       let prompt=raw.text||format(expr), sig=raw.sig||signature(expr), proxy=raw.eff||work(expr);
       const relative=Math.exp((proxy-targetWork)*scale);
       if(prompt.length>CONFIG.maxPrompt||Math.abs(relative-1)>CONFIG.tolerance||this.used.has(sig))continue;

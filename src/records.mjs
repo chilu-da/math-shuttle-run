@@ -1,4 +1,4 @@
-import {VERSION} from './math.mjs?v=r3b';
+import {VERSION} from './math.mjs?v=r4';
 export const BLANK=()=>({runs:[],badges:{},sound:true,total:0,correct:0,byCategory:{}});
 const KEY='math-shuttle-run:records:1';
 export function load(storage){try{

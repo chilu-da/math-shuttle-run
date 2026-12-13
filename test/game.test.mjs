@@ -33,7 +33,7 @@ test('2,212, 17 correct in 19, replays can compare identical seed',()=>{
  const url=challengeURL(r,'https://chilu-da.github.io/math-shuttle-run/');const c=readChallenge(url);
  assert.equal(c.seed,23);assert.equal(c.score,'2212');assert.deepEqual(difference(r,c),{score:'0',level:0,correct:0});
  assert.match(sharedText(r),/2,212/);assert.match(sharedText(r),/89.5%/);
- assert.ok(readChallenge(url.replace('&g=3','&g=9')).error);assert.ok(readChallenge(url+'&p=2').error);
+ assert.ok(readChallenge(url.replace('&g=4','&g=9')).error);assert.ok(readChallenge(url+'&p=2').error);
  assert.equal(challengeURL(r,''),null);
  const storage={setItem(_,v){this.v=v;},getItem(){return this.v;}};assert.equal(persist(storage,db),true);
  assert.equal(load(storage).badges[bucket(r)].score.score,'2212');
@@ -60,13 +60,14 @@ test('seeded generation, representative progression and canonical math',()=>{
  let x={op:'n',v:3n},y={op:'n',v:4n};assert.equal(signature({op:'+',xs:[x,y]}),signature({op:'+',xs:[y,x]}));
 });
 
-test('both modes start at 1 + 1 and introduce topics progressively',()=>{
+test('both modes use randomized easy first questions and introduce topics progressively',()=>{
+ const starts=new Set();
  for(let seed=0;seed<50;seed++)for(const m of ['normal','advanced']){
   const g=new Generator(seed,m,()=>0);
   for(let l=1;l<=CONFIG.introLevels;l++){
    const qs=Array.from({length:timing(l).count},()=>g.issue(l));
    assert.equal(new Set(qs.map(q=>q.sig)).size,qs.length);
-   if(l===1)assert.equal(qs[0].prompt,'1 + 1');
+   if(l===1){starts.add(qs[0].prompt);assert.ok(qs[0].answer>=2n&&qs[0].answer<=4n);}
    for(const q of qs){
     if(l===1){assert.match(q.prompt,/^\d \+ \d$/);assert.ok(q.answer>=2n&&q.answer<=9n);}
     if(l<=4)assert.match(q.prompt,/^[0-9]+ [+−] [0-9]+$/);
@@ -75,5 +76,6 @@ test('both modes start at 1 + 1 and introduce topics progressively',()=>{
    if(l>1)assert.ok(timing(l).ms<timing(l-1).ms);
   }
  }
+ assert.ok(starts.size>=4);
  assert.ok(timing(11).ms<timing(10).ms);
 });

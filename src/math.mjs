@@ -1,5 +1,5 @@
 export const CONFIG = Object.freeze({minSeconds:2, countdownMs:3000, levelDurationSeconds:60, intervalNumerator:72, initialSpeed:8.5, speedStep:0.5, misses:2, numerator:7n, denominator:5n, maxPrompt:196, maxDigits:48, maxNodes:39, tolerance:.12, attempts:1024, maxIssueMs:90, introSeconds:[16,15,14,13,12,11,10,9,8,7], introLevels:22, paceOffset:4, difficultyOffset:17});
-export const VERSION = Object.freeze({rules:3, generator:3, score:1});
+export const VERSION = Object.freeze({rules:4, generator:4, score:1});
 const logBase = Math.log(1.4);
 export function timing(level, config=CONFIG){
   if(!Number.isSafeInteger(level)||level<1)throw new RangeError('Invalid level');
@@ -157,11 +157,17 @@ export class Generator {
     else if(level===1){
       // A deliberate warm-up in both modes. The next subset opens only after
       // all simpler questions in its preceding subset have been asked.
-      const tiers=[[[1,1]],[[1,2],[2,2]],[[2,3],[3,3],[2,4],[3,4],[4,4],[3,5],[4,5]]];
-      for(const tier of tiers){
-        options=tier.map(([a,b])=>({category:'add',expr:o('+',n(a),n(b))})).filter(x=>!this.used.has(signature(x.expr)));
-        if(options.length)break;
+      const opening=[];
+      const next=[];
+      for(let a=1;a<=5;a++)for(let b=a;b<=5;b++){
+        if(a+b<=4)opening.push([a,b]);
+        else if(a+b<=8)next.push([a,b]);
       }
+      const countInStage=this.warmCount??0;
+      if(countInStage<2)options=opening.map(([a,b])=>({category:'add',expr:o('+',n(a),n(b))})).filter(x=>!this.used.has(signature(x.expr)));
+      if(!options.length)options=next.map(([a,b])=>({category:'add',expr:o('+',n(a),n(b))})).filter(x=>!this.used.has(signature(x.expr)));
+      this.warmCount=countInStage+1;
+
     }else if(level===2){
       for(let a=2;a<=9;a++)for(let b=1;b<=9;b++){
         if(a+b<=10)put('add',o('+',n(a),n(b)));
@@ -233,8 +239,8 @@ export class Generator {
           put('square',o('²',n(a)));
           if(level>=7)put('linear',o('linear',n(a),n(0),n(a*b)));
           if(level>=8){
-            put('fraction',o('fraction',n(1),n(a),n(a*b)));
-            put('percent',o('percent',n(10),n(a*b*10)));
+            for(let num=1;num<a&&num<=3;num++)if(gcd(BigInt(num),BigInt(a))===1n)put('fraction',o('fraction',n(num),n(a),n(a*b)));
+            for(const [pct,unit] of [[5,20],[10,10],[20,5],[25,4],[50,2]])put('percent',o('percent',n(pct),n(a*b*unit)));
           }
           if(level>=9){
             put('linear',o('linear',n(a),n(b),n(a*3+b)));

@@ -152,7 +152,8 @@ function showResult(r,fromRecords=false){
   const d=difference(r,challenge),sign=v=>BigInt(v)>0n?'+'+exact(v):exact(v);
   e('p','チャレンジとの差：'+sign(d.score)+'点 / '+sign(d.level)+'レベル / '+sign(d.correct)+'問。URLの成績は認証されていません。',v,{className:'notice'});
  }
- const c=nav(v);button('もう一度',()=>{mode=r.mode;start();},c,'btn btn--primary');button(fromRecords?'記録に戻る':'ホーム',fromRecords?records:home,c);
+ share(r,v);
+ const c=nav(v);button('もう一度',()=>{mode=r.mode;start();},c);button(fromRecords?'記録に戻る':'ホーム',fromRecords?records:home,c,'btn btn--ghost');
  const stats=e('details',null,v,{className:'fold'});e('summary','成績の詳細',stats);
  const p=e('p','時間切れ '+r.failed+'問 / 誤答 '+r.wrong+'回 / プレイ '+secs(r.elapsed)+' / 平均 '+secs(r.average)+' / 最短 '+secs(r.fastest)+' / 最長連続正解 '+r.maxStreak,stats);
  table(['分野','正答率','平均時間'],Object.entries(r.categories).map(([k,v])=>[label(k),percent(v.accuracy),secs(v.average)]),stats);
@@ -160,7 +161,6 @@ function showResult(r,fromRecords=false){
  const review=e('details',null,v,{className:'fold'});e('summary','問題を復習（'+r.history.length+'問）',review);
  const list=e('ol',null,review);
  for(const h of r.history){const li=e('li',null,list),d=e('details',null,li);e('summary','Lv. '+h.level+' / '+h.prompt+' / '+({'correct':'正解',timeout:'時間切れ',aborted:'途中終了'})[h.outcome],d);e('p','正解：'+h.answer+' / 得点：'+exact(h.score)+' / 解答時間：'+secs(h.elapsed),d);e('p','回答：'+(h.answers.map(a=>a.value+'（'+secs(a.ms)+'）').join('、')||'なし'),d);h.steps.forEach(s=>e('p',s,d));}
- share(r,v);
 }
 function records(){
  const v=head('プレイ記録','records');e('p','端末内の記録：累計 '+data.total+'回、'+data.correct+'問正解（直近60件）',v,{className:'subtle'});
@@ -186,13 +186,16 @@ async function image(r,size){
  return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('canvas')),'image/png'));
 }
 function share(r,parent){
- const d=e('details',null,parent,{className:'fold'});e('summary','成績を共有',d);
- const url=challengeURL(r,base);
- const txt=sharedText(r,base), c=nav(d), notice=e('div',null,d,{'aria-live':'polite'});
+ const url=challengeURL(r,base), txt=sharedText(r,base);
+ const main=nav(parent);main.classList.add('share-primary');
+ const notice=e('div',null,parent,{'aria-live':'polite',className:'share-notice'});
+ button('結果を共有',async()=>{if(!navigator.share)return copy(txt,notice);try{await navigator.share({title:'計算シャトルラン',text:txt});}catch(err){if(err.name!=='AbortError')await copy(txt,notice);}},main,'btn btn--primary');
+ if(base){const x=new URL('https://x.com/intent/tweet');x.searchParams.set('text',txt);e('a','Xにポスト',main,{className:'btn',href:x.href,target:'_blank',rel:'noopener noreferrer'});}
+ const d=e('details',null,parent,{className:'fold'});e('summary','画像・リンクなど',d);
+ const c=nav(d);
  button('結果をコピー',()=>copy(txt,notice),c);
- if(base){button('アプリURLをコピー',()=>copy(base,notice),c);const x=new URL('https://x.com/intent/tweet');x.searchParams.set('text',txt);e('a','Xで共有',c,{href:x.href,target:'_blank',rel:'noopener noreferrer'});const line='https://line.me/R/share?text='+encodeURIComponent(txt);e('a','LINEで共有',c,{href:line,target:'_blank',rel:'noopener noreferrer'});}
+ if(base){button('アプリURLをコピー',()=>copy(base,notice),c);const line='https://line.me/R/share?text='+encodeURIComponent(txt);e('a','LINEで共有',c,{href:line,target:'_blank',rel:'noopener noreferrer'});}
  if(url)button('チャレンジURLをコピー',()=>copy('この記録を超えられる？\n'+txt.replace(base,url),notice),c);
- if(navigator.share)button('端末の共有',async()=>{try{await navigator.share({title:'計算シャトルラン',text:txt});}catch(err){if(err.name!=='AbortError')await copy(txt,notice);}},c);
  const sizes=e('select',null,c,{'aria-label':'共有画像の比率'});
  for(const [key,label] of [['square','正方形 1:1'],['wide','横長 16:9'],['story','縦長 9:16']])e('option',label,sizes,{value:key});
  const save=async()=>{try{const blob=await image(r,sizes.value);const object=URL.createObjectURL(blob),a=document.createElement('a');a.href=object;a.download='math-shuttle-run.png';a.click();setTimeout(()=>URL.revokeObjectURL(object),10000);}catch{notice.textContent='画像を作れませんでした。';}};

@@ -105,6 +105,10 @@
   .result-score p:not(.eyebrow) { color:#d2e3d8; }
   .score { @apply mb-2 text-4xl font-extrabold leading-tight sm:text-5xl; overflow-wrap:anywhere; }
   .controls { @apply my-2 flex flex-wrap items-center gap-2; }
+  .share-primary { @apply grid grid-cols-2; }
+  .share-primary .btn { @apply min-h-12; }
+  .share-notice:not(:empty) { @apply my-2 rounded-lg bg-pool p-2 text-sm; }
+  .share-notice pre { @apply whitespace-pre-wrap text-xs; overflow-wrap:anywhere; }
   .controls select { @apply min-h-11 max-w-full rounded-lg border border-line bg-surface px-2 text-sm; }
   .fold { @apply my-2 rounded-xl border border-line bg-surface p-3; }
   .fold summary { @apply font-bold; }

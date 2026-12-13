@@ -10,8 +10,8 @@ function fixture(mode='advanced',startLevel=1,config={...CONFIG,introSeconds:[],
  const at=t=>{now=t;game.tick(now);};const guess=x=>game.input(x,now);return {game,at,guess};
 }
 test('timing, rounding, input normalization and exact scores',()=>{
- assert.equal(timing(1).count,4);assert.equal(timing(2).count,4);
- assert.equal(timing(1).ms,16000);assert.equal(timing(2).ms,15000);assert.equal(timing(3).ms,14000);assert.equal(timing(60).ms,2000);assert.equal(timing(1000).ms,2000);assert.equal(timing(1000,{...CONFIG,minSeconds:3}).ms,3000);
+ assert.equal(timing(1).count,4);assert.equal(timing(2).count,5);
+ assert.equal(timing(1).ms,16000);assert.equal(timing(2).ms,12000);assert.equal(timing(3).ms,10000);assert.equal(timing(56).ms,2000);assert.equal(timing(1000).ms,2000);assert.equal(timing(1000,{...CONFIG,minSeconds:3}).ms,3000);
  assert.deepEqual([1,2,3,4,5,10,15,20,30].map(x=>points(x)),[100n,140n,196n,274n,384n,2066n,11112n,59763n,1728674n]);
  assert.ok(points(1000)>10n**100n);assert.equal(parseAnswer(' −１２ '),-12n);assert.equal(parseAnswer('-'),null);
 });
@@ -33,7 +33,7 @@ test('2,212, 17 correct in 19, replays can compare identical seed',()=>{
  const url=challengeURL(r,'https://chilu-da.github.io/math-shuttle-run/');const c=readChallenge(url);
  assert.equal(c.seed,23);assert.equal(c.score,'2212');assert.deepEqual(difference(r,c),{score:'0',level:0,correct:0});
  assert.match(sharedText(r),/2,212/);assert.match(sharedText(r),/89.5%/);
- assert.ok(readChallenge(url.replace('&g=5','&g=9')).error);assert.ok(readChallenge(url+'&p=2').error);
+ assert.ok(readChallenge(url.replace('&g=6','&g=9')).error);assert.ok(readChallenge(url+'&p=2').error);
  assert.equal(challengeURL(r,''),null);
  const storage={setItem(_,v){this.v=v;},getItem(){return this.v;}};assert.equal(persist(storage,db),true);
  assert.equal(load(storage).badges[bucket(r)].score.score,'2212');
@@ -78,20 +78,29 @@ test('both modes use randomized easy first questions and introduce topics progre
  }
  assert.ok(starts.size>=4);
  assert.ok(timing(11).ms<timing(10).ms);
- for(const m of ['normal','advanced']){const g=new Generator(29,m,()=>0);const a=g.issue(6),b=g.issue(7);assert.ok(a&&b);assert.ok(Math.abs(Math.exp(b.logTarget-a.logTarget)-1.4)<1e-8);}
+ for(const m of ['normal','advanced']){const g=new Generator(29,m,()=>0);const a=g.issue(2),b=g.issue(3);assert.ok(a&&b);assert.ok(Math.abs(Math.exp(b.logTarget-a.logTarget)-1.4)<1e-8);}
 });
 
-test('skip credits no points, skipping after a correct answer keeps the streak and starts a fresh timer',()=>{
- const t=fixture(), g=t.game;
- assert.equal(g.skip(0),'closed');t.at(3000);assert.equal(t.guess('1'),'correct');
- const end=g.deadline;assert.equal(g.skip(3400),'skipped');
- assert.equal(g.rows[0].outcome,'correct');assert.equal(g.score,100n);assert.equal(g.misses,0);assert.equal(g.from,3400);assert.ok(g.deadline>end);
- assert.equal(g.skip(3450),'ignored');assert.equal(g.skip(3800),'skipped');
- assert.equal(g.rows[1].outcome,'skipped');assert.equal(g.misses,1);assert.equal(g.score,100n);
- assert.equal(g.skip(4200),'gameOver');assert.equal(g.cause,'consecutive-misses');assert.equal(g.rows.length,3);assert.equal(g.result().skipped,2);
+test('only a correct answer unlocks Next, which keeps score and begins a fresh timer',()=>{
+ const t=fixture(),g=t.game;
+ assert.equal(g.skip(0),'closed');t.at(3000);assert.equal(g.skip(3050),'closed');
+ assert.equal(t.guess('2'),'wrong');assert.equal(g.skip(3200),'closed');
+ assert.equal(g.rows.length,1);assert.equal(g.misses,0);
+ assert.equal(t.guess('1'),'correct');const old=g.deadline;
+ assert.equal(g.skip(3400),'skipped');assert.equal(g.rows[0].outcome,'correct');
+ assert.equal(g.score,100n);assert.equal(g.misses,0);assert.equal(g.from,3400);assert.ok(g.deadline>old);
+ assert.equal(g.skip(3450),'closed');assert.equal(g.rows.length,2);assert.equal(g.result().skipped,0);
 });
-test('skip at deadline does not silently consume the next problem',()=>{
+test('Next at the deadline never silently consumes the following problem',()=>{
  const t=fixture(),g=t.game;t.at(3000);const original=g.deadline;
- assert.equal(g.skip(original),'late');assert.equal(g.misses,1);assert.equal(g.rows[1].outcome,'open');
- assert.equal(g.skip(original+1),'gameOver');assert.equal(g.rows[1].outcome,'skipped');assert.equal(g.result().timeouts,1);
+ assert.equal(t.guess('1'),'correct');assert.equal(g.skip(original),'late');
+ assert.equal(g.misses,0);assert.equal(g.rows[1].outcome,'open');assert.equal(g.skip(original+1),'closed');
+});
+test('four warm-up questions reach calibrated Level 2 without another intro level',()=>{
+ for(const mode of ['normal','advanced']){
+  const generator=new Generator(31,mode,()=>0);const g=new Game({seed:31,mode,generator});
+  g.start(0);g.tick(3000);
+  for(let i=0;i<timing(1).count;i++){assert.equal(g.q.level,1);assert.equal(g.q.ratio,null);assert.equal(g.input(String(g.q.answer),g.from+100),'correct');assert.equal(g.skip(g.from+400),'skipped');}
+  assert.equal(g.q.level,2);assert.ok(g.q.ratio!==null);assert.ok(Math.abs(g.q.ratio-1)<=.12);
+ }
 });

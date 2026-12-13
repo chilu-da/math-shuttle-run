@@ -1,6 +1,6 @@
-import {Game} from '../src/game.mjs?v=r5';
-import {timing,VERSION,CONFIG} from '../src/math.mjs?v=r5';
-import {load,persist,addRun,bucket,compare,exact,percent,secs,modeLabel,sharedText,readChallenge,difference} from '../src/records.mjs?v=r5';
+import {Game} from '../src/game.mjs?v=r6';
+import {timing,VERSION,CONFIG} from '../src/math.mjs?v=r6';
+import {load,persist,addRun,bucket,compare,exact,percent,secs,modeLabel,sharedText,readChallenge,difference} from '../src/records.mjs?v=r6';
 const app=document.querySelector('#app');
 const base=location.protocol==='https:'&&location.hostname==='chilu-da.github.io'?new URL('./',location.href).href.split(/[?#]/)[0]:'';
 const seedQuery=location.hostname==='localhost'||location.hostname==='127.0.0.1'?new URL(location.href).searchParams:null;
@@ -60,7 +60,7 @@ function home(){
  const cards=e('div',null,group,{className:'modes grid gap-2 sm:grid-cols-2'});
  let bestLine;
  const sync=()=>{let b=best(mode);bestLine.textContent='自己ベスト '+(b==null?'—':exact(b)+'点');};
- for(const [key,tag,detail] of [['normal','01','足し算から。少しずつ四則計算へ'],['advanced','02','足し算から。慣れたら平方根や方程式へ']]){
+ for(const [key,tag,detail] of [['normal','01','Lv.1は足し算。Lv.2から四則計算'],['advanced','02','Lv.1は足し算。Lv.2から発展問題']]){
    const l=e('label',null,cards,{className:'mode-card'});
    e('input',null,l,{type:'radio',name:'mode',value:key,checked:mode===key,disabled:!!challenge?.mode}).addEventListener('change',()=>{mode=key;sync();});
    const a=e('span',null,l);e('strong',modeLabel(key),a);e('small',detail,a);
@@ -107,9 +107,9 @@ function active(){
    field.focus({preventScroll:true});
  },pad,'btn btn--key'));
  keys.forEach(x=>x.disabled=true);
- const skip=button('スキップ',()=>{game.skip();frame(false);},form,'btn btn--skip');
+ const skip=button('次の問題へ',()=>{game.skip();frame(false);},form,'btn btn--skip');
  skip.disabled=true;
- form.addEventListener('submit',ev=>{ev.preventDefault();let result=game.input(field.value);if(result==='correct'){msg.textContent='正解。次の合図まで待機';surface.dataset.state='correct';}if(result==='wrong'){msg.textContent='不正解。時間内なら答え直せます';surface.dataset.state='wrong';field.select();}if(result==='invalid')msg.textContent='整数を入力してください';frame(false);});
+ form.addEventListener('submit',ev=>{ev.preventDefault();let result=game.input(field.value);if(result==='correct'){msg.textContent='正解。次の合図を待つか、次の問題へ';surface.dataset.state='correct';}if(result==='wrong'){msg.textContent='不正解。時間内なら答え直せます';surface.dataset.state='wrong';field.select();}if(result==='invalid')msg.textContent='整数を入力してください';frame(false);});
  rendered={level,hits,chain,score,q,timer,p,msg,field,submit,keys,surface,skip};
 }
 function frame(recur=true){
@@ -122,7 +122,7 @@ function frame(recur=true){
  }else{
    if(game.q!==knownRow){
      knownRow=game.q;u.surface.dataset.state='playing';u.q.textContent=game.q.prompt;u.field.value='';
-     u.msg.textContent=game.misses?(game.rows.at(-2)?.outcome==='skipped'?'スキップしました。次の問題':'時間切れ。次の問題'):'';
+     u.msg.textContent=game.misses?'時間切れ。次の問題':'';
    }
    const ms=Math.max(0,game.deadline-now),t=timing(game.level,game.config);
    u.timer.textContent=(ms/1000).toFixed(1);u.p.value=Math.min(1,ms/t.ms);u.surface.dataset.urgent=String(ms<=2500&&game.state==='playing');
@@ -131,9 +131,7 @@ function frame(recur=true){
    put(u.hits,'正解',game.rows.filter(x=>x.hit).length+' / '+game.rows.length);
    put(u.chain,'連続ミス',String(game.misses));put(u.score,'得点',exact(game.score));
  }
- const skipLabel=game.state==='waiting'?'次の問題へ':'スキップ';
- if(u.skip.textContent!==skipLabel)u.skip.textContent=skipLabel;
- u.skip.disabled=game.state==='countdown'||now-game.lastSkip<300;
+ u.skip.disabled=game.state!=='waiting'||now-game.lastSkip<300;
  const disabled=game.state!=='playing';
  if(u.field.disabled!==disabled||u.submit.disabled!==disabled){u.field.disabled=disabled;u.submit.disabled=disabled;u.keys.forEach(x=>x.disabled=disabled);if(!disabled)u.field.focus({preventScroll:true});}
  if(recur)loop=requestAnimationFrame(frame);

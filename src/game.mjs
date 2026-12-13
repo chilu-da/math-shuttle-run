@@ -1,4 +1,4 @@
-import {CONFIG,VERSION,Generator,timing,points,parseAnswer} from './math.mjs?v=r5';
+import {CONFIG,VERSION,Generator,timing,points,parseAnswer} from './math.mjs?v=r6';
 export class Game {
   constructor({seed,mode,clock=()=>performance.now(),config=CONFIG,emit=()=>{},generator=new Generator(seed,mode),startLevel=1}){
     Object.assign(this,{seed,mode,clock,config,emit,generator,startLevel});
@@ -21,7 +21,7 @@ export class Game {
     if(this.state==='countdown'&&now>=this.ready){this.started=this.ready;this.issue(this.ready);}
     while((this.state==='playing'||this.state==='waiting')&&now>=this.deadline){
       const at=this.deadline;
-      if(this.state==='playing'){this.row.outcome='timeout';this.misses++;if(this.misses>=this.config.misses){this.end('gameOver',this.rows.at(-2)?.outcome==='skipped'?'consecutive-misses':'consecutive-timeouts',at);break;}}
+      if(this.state==='playing'){this.row.outcome='timeout';this.misses++;if(this.misses>=this.config.misses){this.end('gameOver','consecutive-timeouts',at);break;}}
       this.issue(at);
     }
   }
@@ -37,14 +37,10 @@ export class Game {
     return 'correct';
   }
   skip(now=this.clock()){
-    if(this.state!=='playing'&&this.state!=='waiting')return 'closed';
+    if(this.state!=='waiting')return 'closed';
     if(now>=this.deadline){this.tick(now);return 'late';}
     if(now-this.lastSkip<300)return 'ignored';
     this.lastSkip=now;
-    if(this.state==='playing'){
-      this.row.outcome='skipped';this.misses++;
-      if(this.misses>=this.config.misses){this.end('gameOver','consecutive-misses',now);return 'gameOver';}
-    }
     this.issue(now);
     return 'skipped';
   }

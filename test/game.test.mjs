@@ -33,7 +33,7 @@ test('2,212, 17 correct in 19, replays can compare identical seed',()=>{
  const url=challengeURL(r,'https://chilu-da.github.io/math-shuttle-run/');const c=readChallenge(url);
  assert.equal(c.seed,23);assert.equal(c.score,'2212');assert.deepEqual(difference(r,c),{score:'0',level:0,correct:0});
  assert.match(sharedText(r),/2,212/);assert.match(sharedText(r),/89.5%/);
- assert.ok(readChallenge(url.replace('&g=4','&g=9')).error);assert.ok(readChallenge(url+'&p=2').error);
+ assert.ok(readChallenge(url.replace('&g=5','&g=9')).error);assert.ok(readChallenge(url+'&p=2').error);
  assert.equal(challengeURL(r,''),null);
  const storage={setItem(_,v){this.v=v;},getItem(){return this.v;}};assert.equal(persist(storage,db),true);
  assert.equal(load(storage).badges[bucket(r)].score.score,'2212');
@@ -78,4 +78,20 @@ test('both modes use randomized easy first questions and introduce topics progre
  }
  assert.ok(starts.size>=4);
  assert.ok(timing(11).ms<timing(10).ms);
+ for(const m of ['normal','advanced']){const g=new Generator(29,m,()=>0);const a=g.issue(6),b=g.issue(7);assert.ok(a&&b);assert.ok(Math.abs(Math.exp(b.logTarget-a.logTarget)-1.4)<1e-8);}
+});
+
+test('skip credits no points, skipping after a correct answer keeps the streak and starts a fresh timer',()=>{
+ const t=fixture(), g=t.game;
+ assert.equal(g.skip(0),'closed');t.at(3000);assert.equal(t.guess('1'),'correct');
+ const end=g.deadline;assert.equal(g.skip(3400),'skipped');
+ assert.equal(g.rows[0].outcome,'correct');assert.equal(g.score,100n);assert.equal(g.misses,0);assert.equal(g.from,3400);assert.ok(g.deadline>end);
+ assert.equal(g.skip(3450),'ignored');assert.equal(g.skip(3800),'skipped');
+ assert.equal(g.rows[1].outcome,'skipped');assert.equal(g.misses,1);assert.equal(g.score,100n);
+ assert.equal(g.skip(4200),'gameOver');assert.equal(g.cause,'consecutive-misses');assert.equal(g.rows.length,3);assert.equal(g.result().skipped,2);
+});
+test('skip at deadline does not silently consume the next problem',()=>{
+ const t=fixture(),g=t.game;t.at(3000);const original=g.deadline;
+ assert.equal(g.skip(original),'late');assert.equal(g.misses,1);assert.equal(g.rows[1].outcome,'open');
+ assert.equal(g.skip(original+1),'gameOver');assert.equal(g.rows[1].outcome,'skipped');assert.equal(g.result().timeouts,1);
 });

@@ -1,6 +1,6 @@
-import {Game} from '../src/game.mjs?v=r4';
-import {timing,VERSION,CONFIG} from '../src/math.mjs?v=r4';
-import {load,persist,addRun,bucket,compare,exact,percent,secs,modeLabel,sharedText,readChallenge,difference} from '../src/records.mjs?v=r4';
+import {Game} from '../src/game.mjs?v=r5';
+import {timing,VERSION,CONFIG} from '../src/math.mjs?v=r5';
+import {load,persist,addRun,bucket,compare,exact,percent,secs,modeLabel,sharedText,readChallenge,difference} from '../src/records.mjs?v=r5';
 const app=document.querySelector('#app');
 const base=location.protocol==='https:'&&location.hostname==='chilu-da.github.io'?new URL('./',location.href).href.split(/[?#]/)[0]:'';
 const seedQuery=location.hostname==='localhost'||location.hostname==='127.0.0.1'?new URL(location.href).searchParams:null;
@@ -107,8 +107,10 @@ function active(){
    field.focus({preventScroll:true});
  },pad,'btn btn--key'));
  keys.forEach(x=>x.disabled=true);
+ const skip=button('スキップ',()=>{game.skip();frame(false);},form,'btn btn--skip');
+ skip.disabled=true;
  form.addEventListener('submit',ev=>{ev.preventDefault();let result=game.input(field.value);if(result==='correct'){msg.textContent='正解。次の合図まで待機';surface.dataset.state='correct';}if(result==='wrong'){msg.textContent='不正解。時間内なら答え直せます';surface.dataset.state='wrong';field.select();}if(result==='invalid')msg.textContent='整数を入力してください';frame(false);});
- rendered={level,hits,chain,score,q,timer,p,msg,field,submit,keys,surface};
+ rendered={level,hits,chain,score,q,timer,p,msg,field,submit,keys,surface,skip};
 }
 function frame(recur=true){
  if(!rendered||!game)return;
@@ -120,7 +122,7 @@ function frame(recur=true){
  }else{
    if(game.q!==knownRow){
      knownRow=game.q;u.surface.dataset.state='playing';u.q.textContent=game.q.prompt;u.field.value='';
-     u.msg.textContent=game.misses?'時間切れ。次の問題':'';
+     u.msg.textContent=game.misses?(game.rows.at(-2)?.outcome==='skipped'?'スキップしました。次の問題':'時間切れ。次の問題'):'';
    }
    const ms=Math.max(0,game.deadline-now),t=timing(game.level,game.config);
    u.timer.textContent=(ms/1000).toFixed(1);u.p.value=Math.min(1,ms/t.ms);u.surface.dataset.urgent=String(ms<=2500&&game.state==='playing');
@@ -129,6 +131,9 @@ function frame(recur=true){
    put(u.hits,'正解',game.rows.filter(x=>x.hit).length+' / '+game.rows.length);
    put(u.chain,'連続ミス',String(game.misses));put(u.score,'得点',exact(game.score));
  }
+ const skipLabel=game.state==='waiting'?'次の問題へ':'スキップ';
+ if(u.skip.textContent!==skipLabel)u.skip.textContent=skipLabel;
+ u.skip.disabled=game.state==='countdown'||now-game.lastSkip<300;
  const disabled=game.state!=='playing';
  if(u.field.disabled!==disabled||u.submit.disabled!==disabled){u.field.disabled=disabled;u.submit.disabled=disabled;u.keys.forEach(x=>x.disabled=disabled);if(!disabled)u.field.focus({preventScroll:true});}
  if(recur)loop=requestAnimationFrame(frame);
@@ -144,6 +149,7 @@ function showResult(r,fromRecords=false){
  rendered=null;const v=head(r.state==='gameOver'?'ゲームオーバー':r.cause==='generator-limit'?'プレイを中断しました':'プレイ終了','result');
  if(r.cause==='generator-limit')e('p','この難易度に合う問題を生成できませんでした。クリア扱いにはならず、自己ベストにも反映されません。',v,{className:'notice'});
  if(r.cause==='consecutive-timeouts')e('p','2問連続で時間切れになりました。',v,{className:'subtle'});
+ if(r.cause==='consecutive-misses')e('p','スキップまたは時間切れで、2問連続のミスになりました。',v,{className:'subtle'});
  if(r.saved===false)e('p','端末に記録を保存できませんでした。',v,{className:'notice'});
  const summary=e('section',null,v,{className:'result-score'});e('p','SCORE',summary,{className:'eyebrow'});e('h2',exact(r.score)+'点',summary,{className:'score'});
  e('p',modeLabel(r.mode)+'・Lv. '+r.level+'・'+r.correct+'/'+r.issued+'問正解（'+percent(r.accuracy)+'）'+(r.newBest?'・自己ベスト更新！':''),summary);
@@ -155,12 +161,12 @@ function showResult(r,fromRecords=false){
  share(r,v);
  const c=nav(v);button('もう一度',()=>{mode=r.mode;start();},c);button(fromRecords?'記録に戻る':'ホーム',fromRecords?records:home,c,'btn btn--ghost');
  const stats=e('details',null,v,{className:'fold'});e('summary','成績の詳細',stats);
- const p=e('p','時間切れ '+r.failed+'問 / 誤答 '+r.wrong+'回 / プレイ '+secs(r.elapsed)+' / 平均 '+secs(r.average)+' / 最短 '+secs(r.fastest)+' / 最長連続正解 '+r.maxStreak,stats);
+ const p=e('p','時間切れ '+(r.timeouts??r.failed)+'問 / スキップ '+(r.skipped??0)+'問 / 誤答 '+r.wrong+'回 / プレイ '+secs(r.elapsed)+' / 平均 '+secs(r.average)+' / 最短 '+secs(r.fastest)+' / 最長連続正解 '+r.maxStreak,stats);
  table(['分野','正答率','平均時間'],Object.entries(r.categories).map(([k,v])=>[label(k),percent(v.accuracy),secs(v.average)]),stats);
  table(['レベル','正解数','得点'],Object.entries(r.levels).map(([k,v])=>[k,v.correct+' / '+v.issued,exact(v.score)]),stats);
  const review=e('details',null,v,{className:'fold'});e('summary','問題を復習（'+r.history.length+'問）',review);
  const list=e('ol',null,review);
- for(const h of r.history){const li=e('li',null,list),d=e('details',null,li);e('summary','Lv. '+h.level+' / '+h.prompt+' / '+({'correct':'正解',timeout:'時間切れ',aborted:'途中終了'})[h.outcome],d);e('p','正解：'+h.answer+' / 得点：'+exact(h.score)+' / 解答時間：'+secs(h.elapsed),d);e('p','回答：'+(h.answers.map(a=>a.value+'（'+secs(a.ms)+'）').join('、')||'なし'),d);h.steps.forEach(s=>e('p',s,d));}
+ for(const h of r.history){const li=e('li',null,list),d=e('details',null,li);e('summary','Lv. '+h.level+' / '+h.prompt+' / '+({'correct':'正解',timeout:'時間切れ',skipped:'スキップ',aborted:'途中終了'})[h.outcome],d);e('p','正解：'+h.answer+' / 得点：'+exact(h.score)+' / 解答時間：'+secs(h.elapsed),d);e('p','回答：'+(h.answers.map(a=>a.value+'（'+secs(a.ms)+'）').join('、')||'なし'),d);h.steps.forEach(s=>e('p',s,d));}
 }
 function records(){
  const v=head('プレイ記録','records');e('p','端末内の記録：累計 '+data.total+'回、'+data.correct+'問正解（直近60件）',v,{className:'subtle'});

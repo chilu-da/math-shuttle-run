@@ -1,5 +1,5 @@
-export const CONFIG = Object.freeze({minSeconds:2, countdownMs:3000, levelDurationSeconds:60, intervalNumerator:72, initialSpeed:8.5, speedStep:0.5, misses:2, numerator:7n, denominator:5n, maxPrompt:196, maxDigits:48, maxNodes:39, tolerance:.12, attempts:1024, maxIssueMs:90, introSeconds:[16,15,14,13,12,11,10,9,8,7], introLevels:22, paceOffset:4, difficultyOffset:17});
-export const VERSION = Object.freeze({rules:4, generator:4, score:1});
+export const CONFIG = Object.freeze({minSeconds:2, countdownMs:3000, levelDurationSeconds:60, intervalNumerator:72, initialSpeed:8.5, speedStep:0.5, misses:2, numerator:7n, denominator:5n, maxPrompt:196, maxDigits:48, maxNodes:39, tolerance:.12, attempts:1024, maxIssueMs:90, introSeconds:[16,15,14,13,12,11,10,9,8,7], introLevels:5, paceOffset:4, difficultyOffset:3});
+export const VERSION = Object.freeze({rules:5, generator:5, score:1});
 const logBase = Math.log(1.4);
 export function timing(level, config=CONFIG){
   if(!Number.isSafeInteger(level)||level<1)throw new RangeError('Invalid level');
@@ -96,6 +96,8 @@ function degenerates(e){
   if(e.xs.some(degenerates))return true;
   const [x,y]=e.xs.map(value);
   if(e.op==='−'&&x===y)return true;
+  if(e.op==='−'&&e.xs[0].op==='+'&&e.xs[0].xs.some(t=>signature(t)===signature(e.xs[1])))return true;
+  if(e.op==='+'&&e.xs[0].op==='−'&&signature(e.xs[0].xs[1])===signature(e.xs[1]))return true;
   if(e.op==='×'&&[x,y].some(v=>v===0n||v===1n||v===-1n))return true;
   if(e.op==='÷'&&(y===1n||x===y))return true;
   return false;
@@ -281,7 +283,7 @@ export class Generator {
     const r=this.pick, baseTarget=this.mode==='normal'?.87:1.02, logTarget=Math.log(baseTarget)+(level-1-CONFIG.difficultyOffset)*logBase;
     // A bounded display and AST budget, not a terminal game level.
     const scale=.43, targetWork=baseTarget+(level-1-CONFIG.difficultyOffset)*logBase/scale;
-    const cap=Math.min(48,3+Math.floor((level-23)/3));
+    const cap=level===6?2:Math.min(48,3+Math.floor((level-7)/3));
     const leafLimit=e=>e.op==="n"?String(e.v<0n?-e.v:e.v).length<=cap:e.xs.every(leafLimit);
     if(targetWork>CONFIG.maxNodes*(.8+.13*CONFIG.maxDigits**2))return null;
     const started=this.clock();

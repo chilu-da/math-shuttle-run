@@ -99,6 +99,7 @@
   .answer button { @apply min-h-12 px-5; }
   .pad { @apply mt-2; }
   .btn--key { @apply min-h-12 bg-paper text-xl font-extrabold; }
+  .btn--skip { @apply min-h-12 w-[5.6rem] shrink-0 bg-surface px-1.5 text-xs text-muted; }
   .btn--key:active:not(:disabled) { @apply bg-acid; }
   .page-title { @apply mb-3 font-extrabold text-2xl sm:text-3xl; }
   .result-score { @apply mt-2 rounded-[1.35rem] bg-track p-4 text-white sm:p-6; }

@@ -1,1 +1,15 @@
-{"name":"math-shuttle-run","private":true,"type":"module","scripts":{"test":"node --test","test:stress":"node scripts/stress.mjs","start":"python3 -m http.server 8000"}}
+{
+  "name": "math-shuttle-run",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "test:stress": "node scripts/stress.mjs",
+    "start": "python3 -m http.server 8000",
+    "build": "tailwindcss -i web/input.css -o web/base.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}

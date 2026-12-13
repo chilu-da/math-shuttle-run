@@ -1,10 +1,10 @@
-export const CONFIG = Object.freeze({minSeconds:2, countdownMs:3000, levelDurationSeconds:60, intervalNumerator:72, initialSpeed:8.5, speedStep:0.5, misses:2, numerator:7n, denominator:5n, maxPrompt:196, maxDigits:48, maxNodes:39, tolerance:.12, attempts:1024, maxIssueMs:90});
-export const VERSION = Object.freeze({rules:1, generator:1, score:1});
+export const CONFIG = Object.freeze({minSeconds:2, countdownMs:3000, levelDurationSeconds:60, intervalNumerator:72, initialSpeed:8.5, speedStep:0.5, misses:2, numerator:7n, denominator:5n, maxPrompt:196, maxDigits:48, maxNodes:39, tolerance:.12, attempts:1024, maxIssueMs:90, introSeconds:[12,10,9]});
+export const VERSION = Object.freeze({rules:2, generator:2, score:1});
 const logBase = Math.log(1.4);
 export function timing(level, config=CONFIG){
   if(!Number.isSafeInteger(level)||level<1)throw new RangeError('Invalid level');
   if(!Number.isFinite(config.minSeconds)||config.minSeconds<=0)throw new RangeError('Invalid minimum');
-  const seconds=Math.max(config.minSeconds,config.intervalNumerator/(config.initialSpeed+config.speedStep*(level-1)));
+  const seconds=Math.max(config.minSeconds,(config.introSeconds||[])[level-1]??config.intervalNumerator/(config.initialSpeed+config.speedStep*(level-1)));
   return {ms:seconds*1000, count:Math.max(1,Math.round(config.levelDurationSeconds/seconds))};
 }
 export function points(level){
@@ -68,7 +68,7 @@ export function format(e){
     case 'gcd':return '最大公約数('+a+', '+b+')';
     case 'lcm':return '最小公倍数('+a+', '+b+')';
     case 'percent':return b+' の '+a+'%';
-    case 'linear':return a+'x + '+b+' = '+c+' の x';
+    case 'linear':return a+'x'+(b==='0'?'':' + '+b)+' = '+c+' の x';
     case 'rootsSum':{let p=e.xs.map(value);let q=p[0]+p[1];return 'x² − '+q+'x + '+p[0]*p[1]+' = 0 の解の和';}
     case 'system':return 'x + y = '+a+'、x − y = '+b+' の x';
     case 'fraction':return '('+a+'/'+b+') × '+c;
@@ -107,7 +107,7 @@ function explain(e){
    x.xs.forEach(walk);
    const [a,b,c]=x.xs.map(value);
    if(rank[x.op])out.push(a+' '+x.op+' '+b+' = '+value(x));
-   else if(x.op==='linear')out.push(a+'x = '+c+' − '+b+' = '+(c-b)+' → x = '+(c-b)+' ÷ '+a+' = '+value(x));
+   else if(x.op==='linear')out.push((b===0n?'':a+'x = '+c+' − '+b+' = '+(c-b)+' → ')+'x = '+(c-b)+' ÷ '+a+' = '+value(x));
    else if(x.op==='sqrt'||x.op==='cbrt')out.push(a+(x.op==='sqrt'?'²':'³')+' = '+a**(x.op==='sqrt'?2n:3n));
    else if(x.op==='gcd'||x.op==='lcm'){
        let f=a,g=b;
@@ -148,7 +148,57 @@ const keyOf=q=>q.sig;
 const shapeCache=new Map();
 export class Generator {
   constructor(seed,mode,clock=()=>performance.now()){this.pick=makeRandom(seed);this.mode=mode;this.clock=clock;this.used=new Set();this.count=new Map();this.last='';}
+  intro(level){
+    const r=this.pick, normal=this.mode==='normal';
+    const pickPairs=()=>{
+      const out=[];
+      if(level===1){
+        for(let a=2;a<=9;a++)for(let b=1;b<=9;b++){
+          if(a+b<=10)out.push({category:'add',expr:o('+',n(a),n(b))});
+          if(a>b)out.push({category:'subtract',expr:o('−',n(a),n(b))});
+        }
+      } else {
+        for(let a=11;a<=35;a++)for(let b=2;b<=9;b++){
+          if(level===3||a%10+b<=9)out.push({category:'add',expr:o('+',n(a),n(b))});
+          if(level===3||a%10>=b)out.push({category:'subtract',expr:o('−',n(a),n(b))});
+        }
+        if(level===3)for(let a=2;a<=7;a++)for(let b=2;b<=7;b++){
+          out.push({category:'multiply',expr:o('×',n(a),n(b))},{category:'divide',expr:o('÷',n(a*b),n(b))});
+        }
+      }
+      return out;
+    };
+    let options=normal?pickPairs():[];
+    if(!normal){
+      for(let a=2;a<=(level===1?9:12);a++){
+        options.push({category:'root',expr:o('sqrt',n(a))});
+        if(a<=(level===1?6:11))options.push({category:'square',expr:o('²',n(a))});
+        for(let b=2;b<=(level===1?6:9);b++){
+          options.push({category:'linear',expr:o('linear',n(a),n(0),n(a*b))});
+          if(level>=2){
+            options.push({category:'fraction',expr:o('fraction',n(1),n(a),n(a*b))});
+            options.push({category:'percent',expr:o('percent',n(10),n(a*b*10))});
+          }
+          if(level>=3){
+            options.push({category:'linear',expr:o('linear',n(a),n(b),n(a*3+b))});
+            options.push({category:'mixed',expr:o('+',o('²',n(a)),n(b))});
+          }
+        }
+      }
+    }
+    options=options.filter(({expr,category})=>category!==this.last&&expr.op!==this.lastForm&&!this.used.has(signature(expr)));
+    if(!options.length)return null;
+    const min=Math.min(...options.map(x=>this.count.get(x.category)||0));
+    const pool=options.filter(x=>(this.count.get(x.category)||0)===min);
+    const {expr,category}=pool[r(0,pool.length-1)], sig=signature(expr), prompt=format(expr), answer=value(expr);
+    this.used.add(sig);this.last=category;this.lastForm=expr.op;this.count.set(category,(this.count.get(category)||0)+1);
+    const logTarget=Math.log(normal?.87:1.02)+(level-1)*logBase;
+    // Opening levels have explicit human-readable skill targets; keep the
+    // estimated work separate from the calibrated difficulty of later levels.
+    return {id:this.used.size,sig,expr,prompt,answer,work:work(expr),ratio:null,logDifficulty:null,logTarget,category,form:expr.op,level,steps:explain(expr)};
+  }
   issue(level){
+    if(level>=1&&level<=3)return this.intro(level);
     const r=this.pick, baseTarget=this.mode==='normal'?.87:1.02, logTarget=Math.log(baseTarget)+(level-1)*logBase;
     // A bounded display and AST budget, not a terminal game level.
     const scale=.43, targetWork=baseTarget+(level-1)*logBase/scale;

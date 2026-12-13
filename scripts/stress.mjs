@@ -9,12 +9,12 @@ for(const mode of ['normal','advanced'])for(const level of [...Array.from({lengt
   if(i%group===0)g=new Generator((1299827+i+level*131)>>>0,mode);
   let start=performance.now(),q=g.issue(level);elapsed+=performance.now()-start;
   if(!q)continue;
-  success++;assert.equal(value(q.expr),q.answer);assert.equal(format(q.expr),q.prompt);assert.ok(Math.abs(q.ratio-1)<=CONFIG.tolerance);
+  success++;assert.equal(value(q.expr),q.answer);assert.equal(format(q.expr),q.prompt);if(q.ratio!==null)assert.ok(Math.abs(q.ratio-1)<=CONFIG.tolerance);
   assert.doesNotMatch(q.prompt,/絶対値|\|/);assert.ok(q.prompt.length<=CONFIG.maxPrompt);
   sum+=q.ratio;sumSq+=q.ratio*q.ratio;counts[q.category]=(counts[q.category]||0)+1;
  }
- const avg=success?sum/success:null;
- report.push({mode,level,success,limit,meanRatio:avg?.toFixed(3),stdRatio:success?Math.sqrt(Math.max(0,sumSq/success-avg*avg)).toFixed(3):null,avgMs:(elapsed/limit).toFixed(3),counts});
+ const avg=success&&level>3?sum/success:null;
+ report.push({mode,level,success,limit,meanRatio:avg?.toFixed(3),stdRatio:success&&level>3?Math.sqrt(Math.max(0,sumSq/success-avg*avg)).toFixed(3):null,avgMs:(elapsed/limit).toFixed(3),counts});
 }
 console.log(JSON.stringify(report,null,2));
 const failures=report.filter(r=>r.level<=30&&r.success!==r.limit);

@@ -1,4 +1,4 @@
-import {CONFIG,VERSION,Generator,timing,points,parseAnswer} from './math.mjs';
+import {CONFIG,VERSION,Generator,timing,points,parseAnswer} from './math.mjs?v=r3b';
 export class Game {
   constructor({seed,mode,clock=()=>performance.now(),config=CONFIG,emit=()=>{},generator=new Generator(seed,mode),startLevel=1}){
     Object.assign(this,{seed,mode,clock,config,emit,generator,startLevel});

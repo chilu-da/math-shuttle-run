@@ -1,6 +1,6 @@
-import {Game} from '../src/game.mjs';
-import {timing,VERSION,CONFIG} from '../src/math.mjs';
-import {load,persist,addRun,bucket,compare,exact,percent,secs,modeLabel,sharedText,readChallenge,difference} from '../src/records.mjs';
+import {Game} from '../src/game.mjs?v=r3b';
+import {timing,VERSION,CONFIG} from '../src/math.mjs?v=r3b';
+import {load,persist,addRun,bucket,compare,exact,percent,secs,modeLabel,sharedText,readChallenge,difference} from '../src/records.mjs?v=r3b';
 const app=document.querySelector('#app');
 const base=location.protocol==='https:'&&location.hostname==='chilu-da.github.io'?new URL('./',location.href).href.split(/[?#]/)[0]:'';
 const seedQuery=location.hostname==='localhost'||location.hostname==='127.0.0.1'?new URL(location.href).searchParams:null;

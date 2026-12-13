@@ -109,7 +109,7 @@ function active(){
  keys.forEach(x=>x.disabled=true);
  const skip=button('次の問題へ',()=>{game.skip();frame(false);},form,'btn btn--skip');
  skip.disabled=true;
- form.addEventListener('submit',ev=>{ev.preventDefault();let result=game.input(field.value);if(result==='correct'){msg.textContent='正解。次の合図を待つか、次の問題へ';surface.dataset.state='correct';}if(result==='wrong'){msg.textContent='不正解。時間内なら答え直せます';surface.dataset.state='wrong';field.select();}if(result==='invalid')msg.textContent='整数を入力してください';frame(false);});
+ form.addEventListener('submit',ev=>{ev.preventDefault();let result=game.input(field.value);if(result==='correct'){msg.textContent='正解。次の合図を待つか、次の問題へ';surface.dataset.state='correct';}if(result==='wrong'){msg.textContent='不正解。時間内なら答え直せます';surface.dataset.state='wrong';field.value='';field.focus({preventScroll:true});}if(result==='invalid')msg.textContent='整数を入力してください';frame(false);});
  rendered={level,hits,chain,score,q,timer,p,msg,field,submit,keys,surface,skip};
 }
 function frame(recur=true){

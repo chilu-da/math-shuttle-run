@@ -10,8 +10,8 @@ function fixture(mode='advanced',startLevel=1,config={...CONFIG,introSeconds:[],
  const at=t=>{now=t;game.tick(now);};const guess=x=>game.input(x,now);return {game,at,guess};
 }
 test('timing, rounding, input normalization and exact scores',()=>{
- assert.equal(timing(1).count,4);assert.equal(timing(2).count,5);
- assert.equal(timing(1).ms,16000);assert.equal(timing(2).ms,12000);assert.equal(timing(3).ms,10000);assert.equal(timing(56).ms,2000);assert.equal(timing(1000).ms,2000);assert.equal(timing(1000,{...CONFIG,minSeconds:3}).ms,3000);
+ assert.equal(timing(1).count,4);assert.equal(timing(2).count,4);
+ assert.equal(timing(1).ms,16000);assert.equal(timing(2).ms,15000);assert.equal(timing(3).ms,15000);assert.equal(timing(72).ms,2000);assert.equal(timing(1000).ms,2000);assert.equal(timing(1000,{...CONFIG,minSeconds:3}).ms,3000);
  assert.deepEqual([1,2,3,4,5,10,15,20,30].map(x=>points(x)),[100n,140n,196n,274n,384n,2066n,11112n,59763n,1728674n]);
  assert.ok(points(1000)>10n**100n);assert.equal(parseAnswer(' −１２ '),-12n);assert.equal(parseAnswer('-'),null);
 });
@@ -33,7 +33,7 @@ test('2,212, 17 correct in 19, replays can compare identical seed',()=>{
  const url=challengeURL(r,'https://chilu-da.github.io/math-shuttle-run/');const c=readChallenge(url);
  assert.equal(c.seed,23);assert.equal(c.score,'2212');assert.deepEqual(difference(r,c),{score:'0',level:0,correct:0});
  assert.match(sharedText(r),/2,212/);assert.match(sharedText(r),/89.5%/);
- assert.ok(readChallenge(url.replace('&g=6','&g=9')).error);assert.ok(readChallenge(url+'&p=2').error);
+ assert.ok(readChallenge(url.replace('&g=7','&g=9')).error);assert.ok(readChallenge(url+'&p=2').error);
  assert.equal(challengeURL(r,''),null);
  const storage={setItem(_,v){this.v=v;},getItem(){return this.v;}};assert.equal(persist(storage,db),true);
  assert.equal(load(storage).badges[bucket(r)].score.score,'2212');
@@ -55,8 +55,8 @@ test('explicit generation failure is not a completed game',()=>{
 test('seeded generation, representative progression and canonical math',()=>{
  const run=()=>{const g=new Generator(234,'advanced',()=>0);return [1,1,1,2,2,3,5,10,20,30,50,100].map(l=>g.issue(l));};
  const a=run(), b=run();assert.deepEqual(a,b);assert.ok(a.every(Boolean));assert.equal(new Set(a.map(q=>q.sig)).size,a.length);
- for(const q of a){assert.equal(value(q.expr),q.answer);assert.equal(format(q.expr),q.prompt);assert.equal(signature(q.expr),q.sig);if(q.level>CONFIG.introLevels)assert.ok(Math.abs(q.ratio-1)<=.12);assert.doesNotMatch(q.prompt,/絶対値|\|/);}
- for(let i=1;i<a.length;i++)if(a[i].level>CONFIG.introLevels){assert.notEqual(a[i].category,a[i-1].category);assert.notEqual(a[i].form,a[i-1].form);}
+ for(const q of a){assert.equal(value(q.expr),q.answer);assert.equal(format(q.expr),q.prompt);assert.equal(signature(q.expr),q.sig);if(q.level>CONFIG.guidedLevels)assert.ok(Math.abs(q.ratio-1)<=.12);assert.doesNotMatch(q.prompt,/絶対値|\|/);}
+ for(let i=1;i<a.length;i++)if(a[i].level>CONFIG.guidedLevels){assert.notEqual(a[i].category,a[i-1].category);assert.notEqual(a[i].form,a[i-1].form);}
  let x={op:'n',v:3n},y={op:'n',v:4n};assert.equal(signature({op:'+',xs:[x,y]}),signature({op:'+',xs:[y,x]}));
 });
 
@@ -78,7 +78,7 @@ test('both modes use randomized easy first questions and introduce topics progre
  }
  assert.ok(starts.size>=4);
  assert.ok(timing(11).ms<timing(10).ms);
- for(const m of ['normal','advanced']){const g=new Generator(29,m,()=>0);const a=g.issue(2),b=g.issue(3);assert.ok(a&&b);assert.ok(Math.abs(Math.exp(b.logTarget-a.logTarget)-1.4)<1e-8);}
+ for(const m of ['normal','advanced']){const g=new Generator(29,m,()=>0);const a=g.issue(17),b=g.issue(18);assert.ok(a&&b);assert.ok(Math.abs(Math.exp(b.logTarget-a.logTarget)-1.4)<1e-8);}
 });
 
 test('only a correct answer unlocks Next, which keeps score and begins a fresh timer',()=>{
@@ -96,11 +96,26 @@ test('Next at the deadline never silently consumes the following problem',()=>{
  assert.equal(t.guess('1'),'correct');assert.equal(g.skip(original),'late');
  assert.equal(g.misses,0);assert.equal(g.rows[1].outcome,'open');assert.equal(g.skip(original+1),'closed');
 });
-test('four warm-up questions reach calibrated Level 2 without another intro level',()=>{
+test('four warm-up questions reach one-step Level 2 arithmetic',()=>{
  for(const mode of ['normal','advanced']){
   const generator=new Generator(31,mode,()=>0);const g=new Game({seed:31,mode,generator});
   g.start(0);g.tick(3000);
   for(let i=0;i<timing(1).count;i++){assert.equal(g.q.level,1);assert.equal(g.q.ratio,null);assert.equal(g.input(String(g.q.answer),g.from+100),'correct');assert.equal(g.skip(g.from+400),'skipped');}
-  assert.equal(g.q.level,2);assert.ok(g.q.ratio!==null);assert.ok(Math.abs(g.q.ratio-1)<=.12);
+  assert.equal(g.q.level,2);assert.match(g.q.prompt,/^\d [ +−] \d$/);
+ }
+});
+
+test('both modes teach one operation at a time and use arithmetic only',()=>{
+ for(const mode of ['normal','advanced'])for(const seed of [1,4,8,26,43]){
+  const g=new Generator(seed,mode,()=>0);
+  for(let l=1;l<=24;l++)for(let i=0;i<timing(l).count;i++){
+   const q=g.issue(l);assert.ok(q,mode+' '+l+' '+i);
+   assert.match(q.prompt,/^[0-9()+−×÷ ]+$/);
+   if(l<=7)assert.equal(q.expr.xs?.filter(x=>x.op!=='n').length,0);
+   if(l===2)assert.match(q.prompt,/^\d [+−] \d$/);
+   if(l===3)assert.ok(q.expr.xs[0].v<100n&&q.expr.xs[1].v<10n);
+   if(l<=4)assert.ok(q.expr.op==='+'||q.expr.op==='−');
+   if(l===5)assert.notEqual(q.expr.op,'÷');
+  }
  }
 });

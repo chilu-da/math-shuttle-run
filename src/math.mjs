@@ -1,10 +1,14 @@
-export const CONFIG = Object.freeze({minSeconds:2, countdownMs:3000, levelDurationSeconds:60, intervalNumerator:72, initialSpeed:8.5, speedStep:0.5, misses:2, numerator:7n, denominator:5n, maxPrompt:196, maxDigits:48, maxNodes:39, tolerance:.12, attempts:1024, maxIssueMs:90, introSeconds:[16,12,10,9,8], introLevels:1, paceOffset:0, difficultyOffset:0});
-export const VERSION = Object.freeze({rules:6, generator:6, score:1});
+export const CONFIG = Object.freeze({minSeconds:2, countdownMs:3000, levelDurationSeconds:60, intervalNumerator:72, initialSpeed:8.5, speedStep:0.5, misses:2, numerator:7n, denominator:5n, maxPrompt:196, maxDigits:48, maxNodes:39, tolerance:.12, attempts:1024, maxIssueMs:90, introSeconds:[16,15,15,14,14,13,13,12,11,10], introLevels:1, guidedLevels:16, difficultyOffset:13, paceAfterIntro:0.065});
+export const VERSION = Object.freeze({rules:7, generator:7, score:1});
 const logBase = Math.log(1.4);
 export function timing(level, config=CONFIG){
   if(!Number.isSafeInteger(level)||level<1)throw new RangeError('Invalid level');
   if(!Number.isFinite(config.minSeconds)||config.minSeconds<=0)throw new RangeError('Invalid minimum');
-  const seconds=Math.max(config.minSeconds,(config.introSeconds||[])[level-1]??config.intervalNumerator/(config.initialSpeed+config.speedStep*(Math.max(1,level-(config.paceOffset||0))-1)));
+  const opening=config.introSeconds||[];
+  const after=opening.length&&config.paceAfterIntro?
+    opening.at(-1)/(1+config.paceAfterIntro*Math.max(0,level-opening.length)):
+    config.intervalNumerator/(config.initialSpeed+config.speedStep*(level-1));
+  const seconds=Math.max(config.minSeconds,opening[level-1]??after);
   return {ms:seconds*1000, count:Math.max(1,Math.round(config.levelDurationSeconds/seconds))};
 }
 export function points(level){
@@ -147,7 +151,7 @@ export function work(e){
   return base+coeff;
 }
 const keyOf=q=>q.sig;
-const shapeCache=new Map();
+const shapeCache=new Map(), guideCache=new Map();
 export class Generator {
   constructor(seed,mode,clock=()=>performance.now()){this.pick=makeRandom(seed);this.mode=mode;this.clock=clock;this.used=new Set();this.count=new Map();this.last='';}
   intro(level){
@@ -165,46 +169,112 @@ export class Generator {
     this.count.set(category,(this.count.get(category)||0)+1);
     return {id:this.used.size,sig,expr,prompt:format(expr),answer:value(expr),work:work(expr),ratio:null,logDifficulty:null,logTarget:null,category,form:expr.op,level,steps:explain(expr)};
   }
+  guided(level){
+    const advanced=this.mode==='advanced', key=(advanced?'a':'n')+level;
+    if(!guideCache.has(key)){
+      const choices=new Map();
+      const add=(category,expr)=>{if(degenerates(expr))return;const sig=signature(expr);if(!choices.has(sig))choices.set(sig,{category,expr,sig});};
+      const sum=(a,b)=>add('add',o('+',n(a),n(b)));
+      const sub=(a,b)=>a>b&&add('subtract',o('−',n(a),n(b)));
+      const mul=(a,b)=>add('multiply',o('×',n(a),n(b)));
+      const div=(a,b)=>add('divide',o('÷',n(a*b),n(b)));
+      if(level===2){
+        for(let a=2;a<=9;a++)for(let b=2;b<=9;b++){
+          if(a+b>=7&&a+b<=(advanced?14:11))sum(a,b);
+          if(a-b>=2)sub(a,b);
+        }
+      }else if(level===3||level===4){
+        for(let a=12;a<=(advanced?48:36);a++)for(let b=2;b<=8;b++){
+          const units=a%10;
+          if(level===3){
+            if(units+b<10)sum(a,b);if(units>=b)sub(a,b);
+          }else{
+            if(units+b>=10)sum(a,b);if(units<b)sub(a,b);
+          }
+        }
+      }else if(level===5||level===6){
+        for(let a=2;a<=(advanced?7:6);a++)for(let b=2;b<=(level===6?7:5);b++){
+          if(level===5){mul(a,b);sum(10+a*2,b+2);sub(20+a*2,b+2);}
+          else{div(a,b);mul(a,b);}
+        }
+      }else if(level===7){
+        for(let a=21;a<=(advanced?67:48);a++)for(let b=12;b<=(advanced?39:28);b++){
+          if(a%10+b%10>=10)sum(a,b);
+          if(a%10<b%10)sub(a,b);
+        }
+        for(let a=5;a<=9;a++)for(let b=5;b<=9;b++){mul(a,b);div(a,b);}
+      }else if(level>=11){
+        // Control the operand sizes while adding another operation: do not
+        // make digit count and number of steps jump in the same level.
+        for(let a=11;a<=(advanced?43:36);a++)for(let b=3;b<=9;b++)for(let c=2;c<=7;c++){
+          const prod=o('×',n(a),n(b)), extra=n(10+b+c), little=o('×',n(b),n(c));
+          if(level<=12){
+            add('mixed-add',o('+',prod,extra));
+            add('mixed-subtract',o('−',prod,extra));
+            add('mixed-divide',o('+',o('÷',n(a*b),n(b)),little));
+          }
+          if(level>=12){
+            add('two-products',o('+',prod,little));
+            add('two-products',o('−',prod,little));
+            add('mixed-multiply',o('×',o('+',n(a),n(c+1)),n(b)));
+          }
+          if(level>=14){
+            add('mixed-add',o('+',o('×',n(a),n(10+c)),extra));
+            add('mixed-subtract',o('−',o('×',n(a),n(10+c)),extra));
+            add('mixed-multiply',o('×',o('−',n(a+11),n(b)),o('+',n(c),n(3+b))));
+          }
+          if(level>=15){
+            add('mixed-add',o('+',o('−',prod,extra),little));
+            add('mixed-subtract',o('−',o('+',prod,extra),little));
+          }
+        }
+      }else{
+        for(let a=3;a<=(advanced?12:10);a++)for(let b=2;b<=(advanced?8:7);b++)for(let c=2;c<=(level===8?6:9);c++){
+          if(level===8){
+            add('mixed-multiply',o('×',o('+',n(a),n(b)),n(c)));
+            add('mixed-add',o('+',o('×',n(a),n(b)),n(c)));
+            if(a*b>c+2)add('mixed-subtract',o('−',o('×',n(a),n(b)),n(c)));
+            add('mixed-divide',o('+',o('÷',n(a*b),n(b)),n(c)));
+          }else{
+            const d=10+a+b+(advanced?6:0);
+            add('mixed-multiply',o('×',o('+',n(d),n(b)),n(c)));
+            add('mixed-add',o('+',o('×',n(d),n(c)),n(a+b)));
+            add('mixed-subtract',o('−',o('×',n(d),n(c)),n(a+b)));
+            if(level===10){
+              add('two-products',o('+',o('×',n(a),n(b)),o('×',n(c),n(2+a%5))));
+              add('two-products',o('−',o('×',n(d),n(b)),o('×',n(c),n(2+a%5))));
+            }else add('mixed-divide',o('−',n(d),o('÷',n(a*b),n(b))));
+          }
+        }
+      }
+      guideCache.set(key,[...choices.values()]);
+    }
+    const available=guideCache.get(key).filter(q=>!this.used.has(q.sig));
+    const different=available.filter(q=>q.category!==this.last&&q.expr.op!==this.lastForm);
+    const pool=different.length?different:available;if(!pool.length)return null;
+    const min=Math.min(...new Set(pool.map(q=>this.count.get(q.category)||0)));
+    const balanced=pool.filter(q=>(this.count.get(q.category)||0)===min);
+    const {category,expr,sig}=balanced[this.pick(0,balanced.length-1)];
+    this.used.add(sig);this.last=category;this.lastForm=expr.op;
+    this.count.set(category,(this.count.get(category)||0)+1);
+    return {id:this.used.size,sig,expr,prompt:format(expr),answer:value(expr),work:work(expr),ratio:null,logDifficulty:null,logTarget:null,category,form:expr.op,level,steps:explain(expr)};
+  }
   issue(level){
     if(level>=1&&level<=CONFIG.introLevels)return this.intro(level);
+    if(level<=CONFIG.guidedLevels)return this.guided(level);
     const r=this.pick, baseTarget=this.mode==='normal'?.87:1.02, logTarget=Math.log(baseTarget)+(level-1-CONFIG.difficultyOffset)*logBase;
     // A bounded display and AST budget, not a terminal game level.
     const scale=.43, targetWork=baseTarget+(level-1-CONFIG.difficultyOffset)*logBase/scale;
-    const cap=level<=3?2:Math.min(48,3+Math.floor((level-4)/3));
+    const cap=Math.min(48,3+Math.max(0,Math.floor((level-17)/4)));
     const leafLimit=e=>e.op==="n"?String(e.v<0n?-e.v:e.v).length<=cap:e.xs.every(leafLimit);
     if(targetWork>CONFIG.maxNodes*(.8+.13*CONFIG.maxDigits**2))return null;
     const started=this.clock();
+    const sizes=e=>e.op==='n'?[String(e.v<0n?-e.v:e.v).length]:e.xs.flatMap(sizes);
+
     const len=e=>e.op==='n'?1:1+e.xs.reduce((s,x)=>s+len(x),0);
     const R=(a,b)=>n(r(a,b));
-    const low={
-      square:()=>o(r(0,3)?'²':'³',R(4,53)),
-      root:()=>o('sqrt',R(4,38)),
-      cubeRoot:()=>o('cbrt',R(4,27)),
-      linear:()=>{let a=r(2,13),b=r(3,97),x=r(2,37);return o('linear',n(a),n(b),n(a*x+b));},
-      rootsSum:()=>o('rootsSum',R(2,29),R(3,29)),
-      system:()=>{let x=r(9,35),y=r(2,8);return o('system',n(x+y),n(x-y));},
-      gcd:()=>{let g=r(2,15),a=r(2,13),b=r(3,17);return o('gcd',n(g*a),n(g*b));},
-      lcm:()=>{let g=r(2,9);return o('lcm',n(g*r(2,9)),n(g*r(10,17)));},
-      percent:()=>o('percent',R(11,95),n(100*r(2,11))),
-      fraction:()=>{let b=r(4,17),a=r(2,b-1);return o('fraction',n(a),n(b),n(b*r(2,37)));},
-      decimal:()=>o('decimal',n(r(31,139)),n(10*r(2,9))),
-      sequence:()=>o('sequence',R(4,43),R(2,13),R(7,37)),
-      sumseq:()=>o('sumseq',R(4,23),R(2,9),R(6,30)),
-      geom:()=>o('geom',R(2,9),R(2,6),R(4,9)),
-      remainder:()=>{let b=r(3,26);return o('remainder',n(b*r(5,31)+r(1,b-1)),n(b));},
-      factorial:()=>o('factorial',R(4,15)),
-      divisors:()=>o(r(0,1)?'divcount':'divsum',n(r(4,23)*r(3,17))),
-      prime:()=>o('prime',n(r(3,19)*r(4,21)*r(3,17))),
-      proportion:()=>{let a=r(2,13),k=r(2,15);return o('direct',n(a),n(a*k),R(14,37));},
-      inverse:()=>{let a=r(3,18),c=r(4,23);return o('inverse',n(a),n(c*r(2,13)),n(c));},
-      exponent:()=>{let c=r(2,19);return o('expo',R(2,17),n(c+r(2,19)),n(c));},
-      polynomial:()=>o(r(0,1)?'expand':'factor',R(2,17),R(3,19)),
-      substitute:()=>o('substitute',R(2,17),R(2,12),R(3,19))
-    };
     const basic=['add','subtract','multiply','divide','mixed'];
-    let types=this.mode==='normal'?basic:[...Object.keys(low),...(level>1?basic:[])];
-    types=types.filter(c=>c!==this.last);
-    if(level>=2)types.push(...['compound+','compound−','compound×','compound÷','compound-pair+','compound-pair−','compound-pair×',...(this.mode==='advanced'?(level>=21?['compound²','compound³']:['compound²']):[])].filter(x=>x!==this.last));
+    const types=[...basic,'compound+','compound−','compound×','compound÷','compound-pair+','compound-pair−','compound-pair×'].filter(x=>x!==this.last);
     let prev=types.map(c=>({c,key:(this.count.get(c)||0)+r(0,999)/1000})).sort((a,b)=>a.key-b.key).map(x=>x.c);
     if(!prev.length)return null;
     const arithmetic=(cat,d,steps)=>{
@@ -229,8 +299,6 @@ export class Generator {
         case 'compound−':expr=o('−',o('×',x,y),make(a));break;
         case 'compound×':expr=o('×',o('+',x,make(Math.min(2,a))),y);break;
         case 'compound÷':expr=o('÷',n(x.v*y.v),y);break;
-        case 'compound²':expr=o('²',o('+',x,make(b)));break;
-        case 'compound³':expr=o('³',o('−',x,make(b)));break;
         case 'compound-pair+':expr=o('+',o('×',x,make(1)),o('×',y,make(1)));break;
         case 'compound-pair−':expr=o('−',o('×',x,make(1)),o('×',y,make(1)));break;
         case 'compound-pair×':expr=o('×',o('+',x,make(1)),o('+',y,make(1)));break;
@@ -251,10 +319,8 @@ export class Generator {
         const base=Math.max(2,Math.min(22,Math.round(mid/Math.sqrt(k+1))));
         for(let a=Math.max(1,base-7);a<=Math.min(22,base+7);a++){
           let guess=Math.round((targetWork/(k+1)-1)/(.11*a));
-          if(cat==='compound²'&&k===0)guess=a; if(cat==='compound³'&&k===0)guess=Math.max(1,a-1);
           if(cat==='compound÷')guess=Math.round(guess*.67);
           for(let b=Math.max(1,guess-7);b<=Math.min(22,guess+7);b++){
-            if(cat==='compound³'&&b>=a)continue;
             const e=shape(cat,a,b,k,d=>n(BigInt('6'.repeat(d))));
             const dist=Math.abs(work(e)-targetWork);
             if(dist<1&&leafLimit(e)&&format(e).length<=CONFIG.maxPrompt&&len(e)<=CONFIG.maxNodes)out.push({a,b,k,dist,form:e.op});
@@ -268,27 +334,20 @@ export class Generator {
     for(let i=0;i<CONFIG.attempts;i++){
       if(i>0&&this.clock()-started>CONFIG.maxIssueMs)break;
       let cat=prev[Math.floor(i/5)%prev.length],raw;
-      if(cat.startsWith('compound')){const cs=candidates(cat).filter(w=>w.form!==this.lastForm);if(!cs.length)continue;const {a,b,k}=cs[r(0,cs.length-1)];raw=shape(cat,a,b,k,B);}
-      else if(basic.includes(cat)){
-        const target=targetWork;
-        const center=cat==='add'||cat==='subtract'?Math.round((target-.5)/.28):Math.round(Math.sqrt(Math.max(1,(target-.65)/.14)));
-        const d=Math.max(1,Math.min(8,center+r(-2,2)));
-        if(this.mode==='advanced'&&d===1)continue;
-        raw=arithmetic(cat,d,Math.max(0,Math.min(6,Math.round((target-2)/(1+d*d*.13))-1)));
+      if(cat.startsWith('compound')){
+        const cs=candidates(cat).filter(w=>w.form!==this.lastForm);
+        if(!cs.length)continue;
+        const {a,b,k}=cs[r(0,cs.length-1)];
+        raw=shape(cat,a,b,k,B);
       }else{
-        raw=low[cat]();
-        // Wider target bands use a computed inner expression, not just a large literal.
-        if(targetWork>1.55&&raw.op&&['²','³','gcd','lcm','sequence','remainder','linear','percent','fraction','decimal'].includes(raw.op)){
-          // Render readable value-queries verbatim; combine only arithmetic-shaped expressions.
-          if(['²','³'].includes(raw.op)){
-            const d=Math.max(1,Math.min(8,Math.round(Math.sqrt(targetWork*3))-1+r(-1,1)));
-            raw=o(raw.op,o('+',R(10**(d-1)+1,10**d-1),R(2,12)));
-          }
-        }
+        const center=cat==='add'||cat==='subtract'?Math.round((targetWork-.5)/.28):Math.round(Math.sqrt(Math.max(1,(targetWork-.65)/.14)));
+        const d=Math.max(1,Math.min(8,center+r(-2,2)));
+        raw=arithmetic(cat,d,Math.max(0,Math.min(6,Math.round((targetWork-2)/(1+d*d*.13))-1)));
       }
       if(!raw)continue;
       let expr=raw.expr||raw;
       if(len(expr)>CONFIG.maxNodes||!leafLimit(expr)||degenerates(expr))continue;
+      if(level<=19&&i<240&&sizes(expr).filter(n=>n>2).length>(level===17?0:1))continue;
       let prompt=raw.text||format(expr), sig=raw.sig||signature(expr), proxy=raw.eff||work(expr);
       const relative=Math.exp((proxy-targetWork)*scale);
       if(prompt.length>CONFIG.maxPrompt||Math.abs(relative-1)>CONFIG.tolerance||this.used.has(sig))continue;

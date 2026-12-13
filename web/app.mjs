@@ -1,13 +1,13 @@
-import {Game} from '../src/game.mjs?v=r6';
-import {timing,VERSION,CONFIG} from '../src/math.mjs?v=r6';
-import {load,persist,addRun,bucket,compare,exact,percent,secs,modeLabel,sharedText,readChallenge,difference} from '../src/records.mjs?v=r6';
+import {Game} from '../src/game.mjs?v=r7';
+import {timing,VERSION,CONFIG} from '../src/math.mjs?v=r7';
+import {load,persist,addRun,bucket,compare,exact,percent,secs,modeLabel,sharedText,readChallenge,difference} from '../src/records.mjs?v=r7';
 const app=document.querySelector('#app');
 const base=location.protocol==='https:'&&location.hostname==='chilu-da.github.io'?new URL('./',location.href).href.split(/[?#]/)[0]:'';
 const seedQuery=location.hostname==='localhost'||location.hostname==='127.0.0.1'?new URL(location.href).searchParams:null;
 const challenge=readChallenge(location.href);
 let storage;try{storage=localStorage;}catch{}
 let data=load(storage),game=null,loop=0,rendered=null,knownRow=null,audio,playedAt,mode=challenge?.mode||'normal',countBeep=0;
-const categories={add:'足し算',subtract:'引き算',multiply:'掛け算',divide:'割り算',mixed:'四則混合',square:'累乗',root:'平方根',cubeRoot:'立方根',linear:'一次方程式',rootsSum:'二次方程式',system:'連立方程式',gcd:'最大公約数',lcm:'最小公倍数',percent:'百分率',fraction:'分数',decimal:'小数',sequence:'等差数列',sumseq:'等差数列の和',geom:'等比数列',remainder:'余り'};
+const categories={add:'足し算',subtract:'引き算',multiply:'掛け算',divide:'割り算',mixed:'四則混合',square:'累乗',root:'平方根',cubeRoot:'立方根',linear:'一次方程式',rootsSum:'二次方程式',system:'連立方程式',gcd:'最大公約数',lcm:'最小公倍数',percent:'百分率',fraction:'分数',decimal:'小数',sequence:'等差数列',sumseq:'等差数列の和',geom:'等比数列',remainder:'余り','mixed-add':'加算を含む計算','mixed-subtract':'減算を含む計算','mixed-multiply':'乗算を含む計算','mixed-divide':'除算を含む計算','two-products':'積を2つ使う計算'};
 const label=k=>categories[k]??({'compound+':'加算の複合計算','compound−':'減算の複合計算','compound×':'乗算の複合計算','compound÷':'除算の複合計算','compound²':'平方の複合計算','compound³':'立方の複合計算','compound-pair+':'積の和','compound-pair−':'積の差','compound-pair×':'括弧を含む乗算'})[k]??k;
 function e(tag,text,parent=app,props={}){
   const x=document.createElement(tag);
@@ -60,7 +60,7 @@ function home(){
  const cards=e('div',null,group,{className:'modes grid gap-2 sm:grid-cols-2'});
  let bestLine;
  const sync=()=>{let b=best(mode);bestLine.textContent='自己ベスト '+(b==null?'—':exact(b)+'点');};
- for(const [key,tag,detail] of [['normal','01','Lv.1は足し算。Lv.2から四則計算'],['advanced','02','Lv.1は足し算。Lv.2から発展問題']]){
+ for(const [key,tag,detail] of [['normal','01','小さい数から始める四則計算'],['advanced','02','同じ四則計算で、早めに数が大きくなる']]){
    const l=e('label',null,cards,{className:'mode-card'});
    e('input',null,l,{type:'radio',name:'mode',value:key,checked:mode===key,disabled:!!challenge?.mode}).addEventListener('change',()=>{mode=key;sync();});
    const a=e('span',null,l);e('strong',modeLabel(key),a);e('small',detail,a);

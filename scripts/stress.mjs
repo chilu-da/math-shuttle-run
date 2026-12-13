@@ -10,11 +10,11 @@ for(const mode of ['normal','advanced'])for(const level of [...Array.from({lengt
   let start=performance.now(),q=g.issue(level);elapsed+=performance.now()-start;
   if(!q)continue;
   success++;assert.equal(value(q.expr),q.answer);assert.equal(format(q.expr),q.prompt);if(q.ratio!==null)assert.ok(Math.abs(q.ratio-1)<=CONFIG.tolerance);
-  assert.doesNotMatch(q.prompt,/絶対値|\|/);assert.ok(q.prompt.length<=CONFIG.maxPrompt);
+  assert.match(q.prompt,/^[0-9()+−×÷ ]+$/);assert.ok(q.prompt.length<=CONFIG.maxPrompt);
   sum+=q.ratio;sumSq+=q.ratio*q.ratio;counts[q.category]=(counts[q.category]||0)+1;
  }
- const avg=success&&level>CONFIG.introLevels?sum/success:null;
- report.push({mode,level,success,limit,meanRatio:avg?.toFixed(3),stdRatio:success&&level>CONFIG.introLevels?Math.sqrt(Math.max(0,sumSq/success-avg*avg)).toFixed(3):null,avgMs:(elapsed/limit).toFixed(3),counts});
+ const avg=success&&level>CONFIG.guidedLevels?sum/success:null;
+ report.push({mode,level,success,limit,meanRatio:avg?.toFixed(3),stdRatio:success&&level>CONFIG.guidedLevels?Math.sqrt(Math.max(0,sumSq/success-avg*avg)).toFixed(3):null,avgMs:(elapsed/limit).toFixed(3),counts});
 }
 console.log(JSON.stringify(report,null,2));
 const failures=report.filter(r=>r.level<=30&&r.success!==r.limit);

@@ -8,6 +8,7 @@ import { Kbd } from './shadcn/kbd'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table'
 import { Game } from '../../src/game.mjs'
+import { rankRuns } from '../../src/ranking.mjs'
 import { CONFIG, VERSION, timing } from '../../src/math.mjs?v=r7'
 import { load, persist, addRun, bucket, compare, exact, percent, secs, modeLabel, sharedText, readChallenge, difference } from '../../src/records.mjs'
 
@@ -302,26 +303,49 @@ function Results({ result: r, fromRecords, go, start }) {
     </div>
   </div>
 }
-function Records({ select }) {
+function RecordRow({ run, rank, select }) {
+  return <li>
+    <button type="button" className={rank == null ? 'record-row' : 'record-row ranking-row'} onClick={() => select(run)}>
+      {rank != null && <span className="ranking-place">{rank}<small>位</small></span>}
+      <span><time dateTime={run.date}>{new Date(run.date).toLocaleString('ja-JP')}</time><small>{modeLabel(run.mode)} · Lv. {run.level}{rank == null ? (run.state === 'aborted' ? ' · 途中終了' : '') : ' · ' + run.correct + '問正解'}</small></span>
+      <strong>{exact(run.score)}<small>点</small></strong><ChevronRight aria-hidden="true" />
+    </button>
+  </li>
+}
+function Ranking({ select, mode, setMode }) {
+  const rows = rankRuns(data.runs, { mode })
+  return <Card className="record-card">
+    <p className="text-sm text-muted-foreground">この端末の直近60件から、現行ルールでゲームオーバーまでプレイした記録を表示します。</p>
+    <div className="record-filters">
+      <label>モード<NativeSelect value={mode} onChange={ev => setMode(ev.target.value)}>
+        {['normal','advanced'].map(key => <NativeSelectOption key={key} value={key}>{modeLabel(key)}</NativeSelectOption>)}
+      </NativeSelect></label>
+    </div>
+    {rows.length ? <ol className="record-list ranking-list">{rows.map(({rank,run},index) =>
+      <RecordRow key={run.date+'-'+index} run={run} rank={rank} select={select} />
+    )}</ol> : <p className="empty-records">{modeLabel(mode)}モードの対象記録はまだありません。</p>}
+  </Card>
+}
+function Records({ select, view, setView, rankingMode, setRankingMode }) {
   const [sort, setSort] = useState('date'), [filter, setFilter] = useState('')
   const filters = [...new Set(data.runs.map(bucket))]
   const visible = data.runs.filter(r => !filter || bucket(r) === filter).sort((a,b) => filter ? compare(a,b,sort) : bucket(a).localeCompare(bucket(b)) || compare(a,b,sort))
   return <div className="record-layout">
     <header className="record-heading">
       <h1>プレイ記録</h1>
-      <p className="text-sm text-muted-foreground">累計 {data.total}回・{data.correct}問正解（この端末の直近60件を表示）</p>
+      {view === 'history' && <p className="text-sm text-muted-foreground">累計 {data.total}回・{data.correct}問正解（この端末の直近60件を表示）</p>}
     </header>
-    {data.runs.length ? <Card className="record-card">
+    <nav className="record-nav" aria-label="プレイ記録の表示">
+      {[['history','履歴'],['ranking','ランキング']].map(([key,label]) =>
+        <Button key={key} type="button" variant="ghost" aria-pressed={view === key} onClick={() => setView(key)}>{label}</Button>
+      )}
+    </nav>
+    {view === 'ranking' ? <Ranking select={select} mode={rankingMode} setMode={setRankingMode} /> : data.runs.length ? <Card className="record-card">
       <div className="record-filters">
         <label>並び替え<NativeSelect value={sort} onChange={ev => setSort(ev.target.value)}>{[['date','新しい順'],['score','得点順'],['level','到達レベル順'],['correct','正解数順']].map(([v,l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}</NativeSelect></label>
         <label>モードとルール<NativeSelect value={filter} onChange={ev => setFilter(ev.target.value)}><NativeSelectOption value="">すべて</NativeSelectOption>{filters.map(v => <NativeSelectOption key={v} value={v}>{modeLabel(v.split(':')[0])} / {v.split(':').slice(1).join('.')}</NativeSelectOption>)}</NativeSelect></label>
       </div>
-      {visible.length ? <ul className="record-list">{visible.map((r,i) => <li key={r.date+'-'+i}>
-        <button type="button" className="record-row" onClick={() => select(r)}>
-          <span><time dateTime={r.date}>{new Date(r.date).toLocaleString('ja-JP')}</time><small>{modeLabel(r.mode)} · Lv. {r.level}{r.state === 'aborted' ? ' · 途中終了' : ''}</small></span>
-          <strong>{exact(r.score)}<small>点</small></strong><ChevronRight aria-hidden="true" />
-        </button>
-      </li>)}</ul> : <p>この条件の記録はありません。</p>}
+      {visible.length ? <ul className="record-list">{visible.map((run,i) => <RecordRow key={run.date+'-'+i} run={run} select={select} />)}</ul> : <p>この条件の記録はありません。</p>}
     </Card> : <Card className="record-card"><p className="empty-records">プレイ記録はまだありません。</p></Card>}
   </div>
 }
@@ -330,6 +354,8 @@ function App() {
   const [page, setPage] = useState({ view:'home' })
   const [sound, setSound] = useState(data.sound)
   const [mode, setMode] = useState(challenge?.mode || 'normal')
+  const [recordsView, setRecordsView] = useState('history')
+  const [rankingMode, setRankingMode] = useState('normal')
   const go = view => { setPage({view}); window.scrollTo(0,0) }
   function toggle() {
     data.sound = !data.sound
@@ -366,7 +392,7 @@ function App() {
       {page.view === 'home' && <Home mode={mode} setMode={setMode} start={() => start()} />}
       {page.view === 'play' && <Play game={page.game} />}
       {page.view === 'result' && <Results {...page} go={go} start={start} />}
-      {page.view === 'records' && <Records select={result => {setPage({view:'result', result, fromRecords:true});window.scrollTo(0,0)}} />}
+      {page.view === 'records' && <Records view={recordsView} setView={setRecordsView} rankingMode={rankingMode} setRankingMode={setRankingMode} select={result => {setPage({view:'result', result, fromRecords:true});window.scrollTo(0,0)}} />}
     </main>
   </div>
 }

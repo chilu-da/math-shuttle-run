@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowRight, ChevronRight, Delete, History, House, Minus, RotateCcw, Share2, Volume2, VolumeX } from 'lucide-react'
 import { Button } from './shadcn/button'
@@ -52,13 +52,6 @@ function beep(kind) {
 const best = mode => data.badges[bucket({mode, version: VERSION})]?.score?.score
 const formattedScore = value => value == null ? '—' : exact(value) + '点'
 
-function ShuttleLines() {
-  return <svg className="track-art" viewBox="0 0 320 114" fill="none" aria-hidden="true">
-    <path d="M12 10h296M12 57h296M12 104h296" className="track-guide" stroke="currentColor" />
-    <path d="M38 23v68M282 23v68" stroke="currentColor" strokeDasharray="3 4" />
-    <path d="M40 34h240m-14-10 14 10-14 10M280 80H40m14-10L40 80l14 10" stroke="currentColor" strokeWidth="3" />
-  </svg>
-}
 function Sound({ on, toggle }) {
   return <Button type="button" variant="ghost" size="icon" className="sound-btn" aria-label="合図音" aria-pressed={on} title={on ? '合図音を消す' : '合図音を鳴らす'} onClick={toggle}>
     {on ? <Volume2 /> : <VolumeX />}
@@ -78,7 +71,6 @@ function Home({ mode, setMode, start }) {
   return <div className="home-layout">
     <section className="hero">
       <h1><span>計算</span><span>シャトルラン</span></h1>
-      <ShuttleLines />
       <dl className="rules">
         <div><dt>最初の制限時間</dt><dd>{CONFIG.introSeconds[0]}<small>秒</small></dd></div>
         <div><dt>連続で時間切れになると終了</dt><dd>{CONFIG.misses}<small>問</small></dd></div>
@@ -110,12 +102,38 @@ function Home({ mode, setMode, start }) {
 
 function Play({ game }) {
   const field = useRef(null)
+  const submitButton = useRef(null)
+  const nextButton = useRef(null)
   const lastQuestion = useRef(null)
   const lastCount = useRef(0)
   const [answer, setAnswer] = useState('')
   const [feedback, setFeedback] = useState('')
   const [tone, setTone] = useState('')
   const [clock, setClock] = useState(() => performance.now())
+  const next = useCallback(() => {
+    game.skip()
+    setClock(performance.now())
+  }, [game])
+  useEffect(() => {
+    function enter(ev) {
+      if (ev.key !== 'Enter' || ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 ||
+          ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return
+      const target = ev.target
+      // Once the answer is disabled, browsers usually send the next Enter to the document body.
+      // Leave untouched Enter on the sound or exit buttons.
+      if (target !== document.body && target !== document.documentElement &&
+          target !== field.current && target !== submitButton.current && target !== nextButton.current) return
+      if (ev.repeat) {
+        if (game.state === 'waiting' || target === field.current || target === submitButton.current || target === nextButton.current) ev.preventDefault()
+        return
+      }
+      if (game.state !== 'waiting') return
+      ev.preventDefault()
+      next()
+    }
+    document.addEventListener('keydown', enter)
+    return () => document.removeEventListener('keydown', enter)
+  }, [game, next])
   useEffect(() => {
     let raf
     const tick = (now) => {
@@ -196,8 +214,8 @@ function Play({ game }) {
             {['1','2','3','4','5','6','7','8','9','−','0','⌫'].map(key => <Button key={key} type="button" variant="outline" className="number-key" aria-label={key === '⌫' ? '1文字消す' : key === '−' ? '符号を切り替える' : undefined} disabled={!running} onClick={() => press(key)}>{key === '⌫' ? <Delete /> : key === '−' ? <Minus /> : key}</Button>)}
           </div>
           <div className="answer-actions">
-            <Button type="submit" disabled={!running} className="cta">解答{<Kbd className="enter-key hidden sm:inline-flex">Enter</Kbd>}</Button>
-            <Button type="button" variant="outline" disabled={game.state !== 'waiting' || clock-game.lastSkip<300} onClick={() => {game.skip();setClock(performance.now())}}>次の問題へ<ChevronRight /></Button>
+            <Button ref={submitButton} type="submit" disabled={!running} className="cta">解答{<Kbd className="enter-key hidden sm:inline-flex">Enter</Kbd>}</Button>
+            <Button ref={nextButton} type="button" variant="outline" aria-keyshortcuts="Enter" disabled={game.state !== 'waiting' || clock-game.lastSkip<300} onClick={next}>次の問題へ<ChevronRight /></Button>
           </div>
         </form>
       </Card>

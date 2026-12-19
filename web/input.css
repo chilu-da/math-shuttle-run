@@ -7,7 +7,7 @@
   --foreground: #151515;
   --card: #fff;
   --card-foreground: #151515;
-  --primary: #161616;
+  --primary: #2548af;
   --primary-foreground: #fff;
   --secondary: #ebebeb;
   --secondary-foreground: #151515;
@@ -17,7 +17,7 @@
   --accent-foreground: #151515;
   --border: #cfcfcf;
   --input: #939393;
-  --ring: #484848;
+  --ring: var(--primary);
   --destructive: #151515;
 }
 @theme inline {
@@ -43,7 +43,7 @@
   * { @apply border-border; }
   body { @apply min-h-dvh bg-background font-sans text-foreground antialiased; }
   button:not(:disabled), summary { cursor: pointer; }
-  a:focus-visible, summary:focus-visible, .record-row:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+  a:focus-visible, summary:focus-visible, .record-row:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   fieldset { min-width: 0; }
   legend { @apply mb-3 text-sm font-semibold; }
 }
@@ -56,11 +56,9 @@
 .content { @apply border-t-2 border-foreground; }
 .home-layout,.play-layout,.results-layout,.record-layout { @apply min-w-0; }
 
-.hero { @apply grid min-w-0 items-center gap-3 border-b border-foreground py-5 sm:gap-4 sm:py-8 md:grid-cols-[minmax(0,1.36fr)_minmax(0,1fr)] md:gap-x-8 md:py-8; }
+.hero { @apply grid min-w-0 items-center gap-3 border-b border-foreground py-5 sm:gap-4 sm:py-8 md:py-8; }
 .hero h1 { @apply min-w-0 font-black; font-size: clamp(2.25rem, 10.4vw, 6.2rem); line-height: .98; letter-spacing: -.087em; }
 .hero h1 span { display:block; }
-.track-art { @apply block h-auto w-full max-w-[14rem] text-foreground sm:max-w-[18rem] md:col-start-2 md:row-span-2 md:max-w-none; }
-.track-guide { stroke: #a7a7a7; }
 .rules { @apply flex min-w-0 flex-wrap items-end gap-x-7 gap-y-3 pt-1 sm:gap-x-12; }
 .rules > div { @apply min-w-0; }
 .rules dt { @apply text-xs leading-snug text-muted-foreground; }
@@ -75,8 +73,8 @@
 .mode-list { @apply grid grid-cols-2 border-y border-border; }
 .mode-option { @apply flex min-w-0 cursor-pointer items-start gap-2 px-2.5 py-3 transition-colors hover:bg-accent sm:gap-3 sm:px-3; }
 .mode-option + .mode-option { @apply border-l; }
-.mode-option:has(input:checked) { box-shadow: inset 0 -2px 0 var(--foreground); background:#f4f4f4; }
-.mode-option:has(input:focus-visible) { outline:2px solid var(--foreground); outline-offset:-2px; }
+.mode-option:has(input:checked) { box-shadow: inset 0 -2px 0 var(--primary); background:#eff3ff; }
+.mode-option:has(input:focus-visible) { outline:2px solid var(--ring); outline-offset:-2px; }
 .mode-option:has(input:disabled) { cursor:default; }
 .mode-option input { @apply mt-0.5 size-4 shrink-0 accent-primary; }
 .mode-copy { @apply flex min-w-0 flex-1 flex-col gap-0.5; }
@@ -99,8 +97,10 @@
 .timer-number small { @apply ml-1 text-xs font-semibold tracking-normal; }
 .timer-bar { appearance:none;-webkit-appearance:none; @apply mt-1.5 h-1.5 w-full overflow-hidden; background:#e6e6e6; }
 .timer-bar::-webkit-progress-bar {background:#e6e6e6;}
-.timer-bar::-webkit-progress-value {background:#181818;}
-.timer-bar::-moz-progress-bar {background:#181818;}
+.timer-bar::-webkit-progress-value {background:var(--primary);}
+.timer-bar::-moz-progress-bar {background:var(--primary);}
+.arena[data-urgent="true"] .timer-bar::-webkit-progress-value {background:var(--foreground);}
+.arena[data-urgent="true"] .timer-bar::-moz-progress-bar {background:var(--foreground);}
 .arena[data-urgent="true"] .timer-number { text-decoration: underline; text-underline-offset:.15em; }
 .equation-wrap { @apply grid min-h-25 flex-1 content-center justify-items-center gap-1 border-b py-2.5 text-center sm:min-h-35 sm:py-4; }
 .equation { @apply max-w-full leading-tight font-black tabular-nums; overflow-wrap:anywhere; font-size:clamp(1.75rem,8vw,5.5rem); letter-spacing:-.025em; }
@@ -118,7 +118,7 @@
 .answer-form { @apply grid gap-1.5 sm:gap-2; }
 .answer-form label { @apply text-xs font-semibold sm:text-sm; }
 .answer-form .answer-input { @apply h-10 rounded-none border-input text-xl font-bold shadow-none tabular-nums sm:h-13; }
-.answer-form .answer-input:focus-visible { @apply ring-2 ring-foreground; }
+.answer-form .answer-input:focus-visible { @apply ring-2 ring-ring; }
 .keypad { @apply grid grid-cols-3 border-t border-l border-border; }
 .keypad .number-key { @apply h-10 min-w-0 rounded-none border-0 border-r border-b border-border bg-white text-lg font-semibold shadow-none tabular-nums hover:bg-muted sm:h-12; }
 .keypad .number-key:active { @apply bg-foreground text-white; }
@@ -179,7 +179,6 @@ summary::-webkit-details-marker { display:none; }
 }
 @media (max-width:400px) {
   .hero { padding-top:1rem;padding-bottom:1rem; }
-  .track-art { max-width:9rem; }
 }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important;transition:none!important; }

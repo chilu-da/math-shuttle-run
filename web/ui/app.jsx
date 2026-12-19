@@ -52,21 +52,11 @@ function beep(kind) {
 const best = mode => data.badges[bucket({mode, version: VERSION})]?.score?.score
 const formattedScore = value => value == null ? '—' : exact(value) + '点'
 
-function TrackMark({ className }) {
-  return <svg aria-hidden="true" viewBox="0 0 28 28" fill="none" className={className}><path d="M6 8h12a4 4 0 0 1 0 8h-5M22 20H10a4 4 0 0 1 0-8h5M14 13l-3 3 3 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
-}
-function TrackLanes() {
-  return <svg className="track-art" viewBox="0 0 680 365" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <g fill="none" stroke="currentColor" strokeWidth="1.2">
-      <path d="M-20 315h445c84 0 152-68 152-152S509 11 425 11H-20"/>
-      <path d="M-20 286h445c68 0 123-55 123-123S493 40 425 40H-20"/>
-      <path d="M-20 257h445c52 0 94-42 94-94s-42-94-94-94H-20"/>
-      <path d="M-20 228h445a65 65 0 0 0 0-130H-20"/>
-      <path d="M-20 199h445a36 36 0 0 0 0-72H-20"/>
-      <path d="M344 199v116M354 199v116" strokeDasharray="4 5"/>
-      <path d="M-20 286h445c68 0 123-55 123-123" className="track-highlight" strokeWidth="2.5"/>
-      <circle cx="391" cy="286" r="5" className="track-point"/>
-    </g>
+function ShuttleLines() {
+  return <svg className="track-art" viewBox="0 0 320 114" fill="none" aria-hidden="true">
+    <path d="M12 10h296M12 57h296M12 104h296" className="track-guide" stroke="currentColor" />
+    <path d="M38 23v68M282 23v68" stroke="currentColor" strokeDasharray="3 4" />
+    <path d="M40 34h240m-14-10 14 10-14 10M280 80H40m14-10L40 80l14 10" stroke="currentColor" strokeWidth="3" />
   </svg>
 }
 function Sound({ on, toggle }) {
@@ -76,7 +66,6 @@ function Sound({ on, toggle }) {
 }
 function Header({ view, go, sound, toggle, stop }) {
   return <header className="masthead">
-    <div className="brand"><span className="brand-mark"><TrackMark className="size-6" /></span><span>計算シャトルラン</span></div>
     <div className="flex shrink-0 items-center gap-1 sm:gap-2">
       <Sound on={sound} toggle={toggle} />
       {view === 'play' ? <Button variant="outline" type="button" className="end-button" onClick={stop}>終了</Button> :
@@ -88,8 +77,8 @@ function Header({ view, go, sound, toggle, stop }) {
 function Home({ mode, setMode, start }) {
   return <div className="home-layout">
     <section className="hero">
-      <TrackLanes />
       <h1><span>計算</span><span>シャトルラン</span></h1>
+      <ShuttleLines />
       <dl className="rules">
         <div><dt>最初の制限時間</dt><dd>{CONFIG.introSeconds[0]}<small>秒</small></dd></div>
         <div><dt>連続で時間切れになると終了</dt><dd>{CONFIG.misses}<small>問</small></dd></div>
@@ -102,18 +91,19 @@ function Home({ mode, setMode, start }) {
         <legend>モードを選ぶ</legend>
         <div className="mode-list">
           {[
-            ['normal', '01', '小さい数から始める四則計算'],
-            ['advanced', '02', '数が早めに大きくなる四則計算'],
-          ].map(([key, number, label]) => <label key={key} className="mode-option">
+            ['normal', '小さい数から始める四則計算'],
+            ['advanced', '数が早めに大きくなる四則計算'],
+          ].map(([key, label]) => <label key={key} className="mode-option">
             <input type="radio" name="mode" value={key} checked={mode === key} disabled={!!challenge?.mode} onChange={() => setMode(key)} />
-            <span className="mode-index" aria-hidden="true">{number}</span>
             <span className="mode-copy"><strong>{modeLabel(key)}</strong><small>{label}</small></span>
           </label>)}
         </div>
       </fieldset>
-      <div className="best-line"><span>自己ベスト</span><strong>{formattedScore(best(mode))}</strong></div>
-      <Button size="lg" className="cta" type="button" onClick={start}>{challenge?.mode ? 'チャレンジ開始' : 'スタート'}<ArrowRight /></Button>
-      {!!challenge?.mode && <a className="back-link" href={normalUrl.href}>通常プレイに戻る</a>}
+      <div className="setup-start">
+        <div className="best-line"><span>自己ベスト</span><strong>{formattedScore(best(mode))}</strong></div>
+        <Button size="lg" className="cta" type="button" onClick={start}>{challenge?.mode ? 'チャレンジ開始' : 'スタート'}<ArrowRight /></Button>
+        {!!challenge?.mode && <a className="back-link" href={normalUrl.href}>通常プレイに戻る</a>}
+      </div>
     </Card>
   </div>
 }
@@ -255,13 +245,18 @@ function Results({ result: r, fromRecords, go, start }) {
   const d = sameChallenge ? difference(r, challenge) : null
   const sign = value => BigInt(value) > 0n ? '+' + exact(value) : exact(value)
   return <div className="results-layout">
-    <section className="result-score">
+    <header className="result-heading">
       <h1>{title}</h1>
       {cause && <p>{cause}</p>}
-      <dl><dt>得点</dt><dd>{exact(r.score)}<small>点</small></dd></dl>
-      <p>{modeLabel(r.mode)}・Lv. {r.level}・{r.correct}/{r.issued}問正解（{percent(r.accuracy)}）</p>
-      {r.newBest && <p className="new-best">自己ベスト更新</p>}
-      <p className="best-result">自己ベスト：{formattedScore(r.best)}</p>
+    </header>
+    <section className="result-score">
+      <dl className="result-points"><dt>得点</dt><dd>{exact(r.score)}<small>点</small></dd></dl>
+      <dl className="result-meta">
+        <div><dt>モード</dt><dd>{modeLabel(r.mode)}</dd></div>
+        <div><dt>到達レベル</dt><dd>{r.level}</dd></div>
+        <div><dt>正解</dt><dd>{r.correct}/{r.issued}問（{percent(r.accuracy)}）</dd></div>
+        <div><dt>自己ベスト</dt><dd>{formattedScore(r.best)}</dd>{r.newBest && <dd className="new-best">更新</dd>}</div>
+      </dl>
     </section>
     <div className="result-details">
       <div className="flex flex-wrap gap-2">
@@ -270,6 +265,7 @@ function Results({ result: r, fromRecords, go, start }) {
       </div>
       {r.saved === false && <p className="notice" role="status">端末に記録を保存できませんでした。</p>}
       {d && <p className="notice">チャレンジとの差：{sign(d.score)}点 / {sign(d.level)}レベル / {sign(d.correct)}問。共有リンクに記載された成績です。</p>}
+      <div className="result-folds">
       <Fold title="成績の詳細">
         <dl className="detail-stats">{[
           ['時間切れ',(r.timeouts??r.failed)+'問'], ['スキップ',(r.skipped??0)+'問'], ['誤答',r.wrong+'回'], ['プレイ時間',secs(r.elapsed)], ['平均解答時間',secs(r.average)], ['最短解答時間',secs(r.fastest)], ['最長連続正解',r.maxStreak+'問'],
@@ -283,6 +279,7 @@ function Results({ result: r, fromRecords, go, start }) {
           <div><p>Lv. {h.level} / 正解：{h.answer} / 得点：{exact(h.score)} / 解答時間：{secs(h.elapsed)}</p><p>解答：{h.answers.map(a => a.value+'（'+secs(a.ms)+'）').join('、') || 'なし'}</p>{h.steps.map((s,j) => <p key={j}>{s}</p>)}</div>
         </details></li>)}</ol> : <p>出題前に終了しました。</p>}
       </Fold>
+      </div>
       <Share result={r} />
     </div>
   </div>
@@ -292,8 +289,10 @@ function Records({ select }) {
   const filters = [...new Set(data.runs.map(bucket))]
   const visible = data.runs.filter(r => !filter || bucket(r) === filter).sort((a,b) => filter ? compare(a,b,sort) : bucket(a).localeCompare(bucket(b)) || compare(a,b,sort))
   return <div className="record-layout">
-    <h1>プレイ記録</h1>
-    <p className="text-sm text-muted-foreground">累計 {data.total}回・{data.correct}問正解（この端末の直近60件を表示）</p>
+    <header className="record-heading">
+      <h1>プレイ記録</h1>
+      <p className="text-sm text-muted-foreground">累計 {data.total}回・{data.correct}問正解（この端末の直近60件を表示）</p>
+    </header>
     {data.runs.length ? <Card className="record-card">
       <div className="record-filters">
         <label>並び替え<NativeSelect value={sort} onChange={ev => setSort(ev.target.value)}>{[['date','新しい順'],['score','得点順'],['level','到達レベル順'],['correct','正解数順']].map(([v,l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}</NativeSelect></label>
@@ -305,7 +304,7 @@ function Records({ select }) {
           <strong>{exact(r.score)}<small>点</small></strong><ChevronRight aria-hidden="true" />
         </button>
       </li>)}</ul> : <p>この条件の記録はありません。</p>}
-    </Card> : <Card className="record-card"><p className="text-muted-foreground">プレイ記録はまだありません。</p></Card>}
+    </Card> : <Card className="record-card"><p className="empty-records">プレイ記録はまだありません。</p></Card>}
   </div>
 }
 

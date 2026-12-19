@@ -35,7 +35,7 @@ export const exact=s=>BigInt(s).toLocaleString('ja-JP');
 export const percent=x=>(x*100).toFixed(1)+'%';
 export const secs=n=>n==null?'—':(n/1000).toFixed(2)+'秒';
 export function sharedText(r,url=''){
-  return ['計算シャトルラン','SCORE：'+exact(r.score),'LEVEL：'+r.level,'正解：'+r.correct+' / '+r.issued+'問','正答率：'+percent(r.accuracy),'モード：'+modeLabel(r.mode),r.newBest?'自己ベスト更新！':'','あなたはどこまで到達できる？',url,'#計算シャトルラン'].filter(Boolean).join('\n');
+  return ['計算シャトルラン','得点：'+exact(r.score)+'点','レベル：'+r.level,'正解：'+r.correct+' / '+r.issued+'問','正答率：'+percent(r.accuracy),'モード：'+modeLabel(r.mode),r.newBest?'自己ベスト更新':'',url,'#計算シャトルラン'].filter(Boolean).join('\n');
 }
 export function challengeURL(result,base){
   if(!base||result.state!=='gameOver')return null;

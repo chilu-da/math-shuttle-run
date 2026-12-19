@@ -6,10 +6,20 @@
     "test": "node --test",
     "test:stress": "node scripts/stress.mjs",
     "start": "python3 -m http.server 8000",
-    "build": "tailwindcss -i web/input.css -o web/base.css --minify"
+    "build": "esbuild web/ui/app.jsx --bundle --jsx=automatic --minify --format=esm --target=es2022 --outfile=web/game.js && tailwindcss -i web/input.css -o web/base.css --minify"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.5",
-    "tailwindcss": "4.3.5"
+    "tailwindcss": "4.3.5",
+    "esbuild": "0.25.12"
+  },
+  "dependencies": {
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "clsx": "2.1.1",
+    "tailwind-merge": "3.5.0",
+    "class-variance-authority": "0.7.1",
+    "radix-ui": "1.4.3",
+    "lucide-react": "0.577.0"
   }
 }
